@@ -1,0 +1,16 @@
+# Build output
+out/
+target/
+*.class
+
+# IntelliJ: keep only the shared code style
+.idea/*
+!.idea/codeStyles/
+*.iml
+
+# Generated file lists
+sources.txt
+
+# OS files
+.DS_Store
+Thumbs.db
