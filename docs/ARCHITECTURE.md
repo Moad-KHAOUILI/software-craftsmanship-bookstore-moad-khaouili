@@ -12,12 +12,12 @@ the code they describe and GitHub draws them.
 ```mermaid
 %%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart TB
-  customer["Customer<br/>[Person]<br/>Buys books, or waits<br/>for a sold-out book"]
-  staff["Shop staff<br/>[Person]<br/>Adds books, restocks,<br/>reads the reports"]
-  bookstore["Bookstore<br/>[Software system]<br/>Catalog, carts, orders, invoices,<br/>shipments, stock, waiting lists"]
-  payment["Payment provider<br/>[External system]<br/>Charges cards and PayPal, refunds<br/>Legacy API v1.3"]
-  mail["Mail server<br/>[External system]<br/>Delivers e-mails<br/>In this version: the console"]
-  carriers["Carriers<br/>[External system]<br/>bpost, PostNL, DHL<br/>deliver the parcels"]
+  customer["Customer<br/>[Person]"]
+  staff["Shop staff<br/>[Person]"]
+  bookstore["Bookstore<br/>[System]"]
+  payment["Payment<br/>provider<br/>[External]"]
+  mail["Mail server<br/>[External]"]
+  carriers["Carriers<br/>[External]"]
 
   customer -- "orders books,<br/>joins waiting lists" --> bookstore
   staff -- "manages catalog and stock,<br/>reads reports" --> bookstore
@@ -33,6 +33,15 @@ flowchart TB
   class payment,mail,carriers external
 ```
 
+| Element | What it is |
+|---|---|
+| Customer | Buys books, or waits for a sold-out book |
+| Shop staff | Adds books, restocks, reads the reports |
+| Bookstore | Catalog, carts, orders, invoices, shipments, stock, waiting lists |
+| Payment provider | Charges cards and PayPal, refunds; legacy API v1.3 |
+| Mail server | Delivers e-mails; in this version the console |
+| Carriers | bpost, PostNL and DHL deliver the parcels |
+
 ## 2. Containers (C4 level 2)
 
 There is a single container: the Java application. Everything is stored in memory; the
@@ -43,11 +52,11 @@ repositories are interfaces, so a database can replace them without changing the
 %%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart TB
   customer["Customer<br/>[Person]"]
-  subgraph boundary["Bookstore [software system]"]
-    app["Bookstore application<br/>[Container: Java 17]<br/>Bounded contexts wired by<br/>an in-process event bus"]
-    memory[("In-memory repositories<br/>[Container: Java collections]<br/>One repository per aggregate")]
+  subgraph boundary["Bookstore [System]"]
+    app["Bookstore<br/>application<br/>[Java 17]"]
+    memory[("In-memory<br/>repositories<br/>[collections]")]
   end
-  payment["Payment provider<br/>[External system]<br/>LegacyPaymentGatewayClient"]
+  payment["Payment<br/>provider<br/>[External]"]
 
   customer -- "uses" --> app
   app -- "saves and loads aggregates" --> memory
@@ -74,10 +83,10 @@ flowchart TB
     sales["sales<br/>Cart, Order,<br/>OrderPricing"]
   end
   subgraph supporting["Supporting subdomains"]
-    catalog["catalog<br/>Book, PriceRule"]
+    catalog["catalog<br/>Book,<br/>PriceRule"]
     customers["customers<br/>Customer"]
     inventory["inventory<br/>StockItem"]
-    shipping["shipping<br/>Shipment, Carrier"]
+    shipping["shipping<br/>Shipment,<br/>Carrier"]
     waitlist["waitlist<br/>WaitingList,<br/>Reservation"]
     reporting["reporting<br/>OrderReport"]
   end
@@ -85,10 +94,10 @@ flowchart TB
     billing["billing<br/>Invoice"]
     notification["notification<br/>e-mails"]
   end
-  payment[("payment provider<br/>(external)")]
+  payment[("payment<br/>provider")]
 
-  sales -- "prices, buyer details, stock" --> catalog & customers & inventory
-  sales -. "order events" .-> inventory & shipping & billing & notification & customers & waitlist
+  sales --> catalog & customers & inventory
+  sales -.-> inventory & shipping & billing & notification & customers & waitlist
   billing -. "InvoicePaid" .-> sales
   catalog -. "BookAddedToCatalog" .-> inventory
   inventory -. "StockReplenished" .-> waitlist
@@ -98,8 +107,9 @@ flowchart TB
   billing -- "anti-corruption layer" --> payment
 ```
 
-Solid arrows are direct calls (a query or a port), dotted arrows are domain events; which order
-event reaches which context is in the table of section 5. The events
+Solid arrows are direct calls (a query or a port), dotted arrows are domain events. The unlabelled
+arrows from sales are its queries for prices, buyer details and stock (solid) and its order events
+(dotted); which order event reaches which context is in the table of section 5. The events
 are published on a synchronous in-process bus ([ADR 0006](adr/0006-domain-events-on-a-synchronous-bus.md));
 the order of the subscriptions in `Bookstore` is the order of the reactions.
 
