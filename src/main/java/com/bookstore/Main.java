@@ -1,6 +1,5 @@
 package com.bookstore;
 
-import com.bookstore.dao.Database;
 import com.bookstore.models.Book;
 import com.bookstore.models.Customer;
 import com.bookstore.models.DiscountedBook;
@@ -228,7 +227,6 @@ public class Main {
             + ann.getName()
             + ": "
             + Utils.formatMoney(customerService.getLifetimeValue(ann.getId())));
-    System.out.println("queries executed: " + Database.queryCount);
     System.out.println("log messages: " + Logger.getInstance().getMessageCount());
   }
 }

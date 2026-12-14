@@ -194,5 +194,4 @@ ISBN              CATALOG   WAREHOUSE   RESERVED  AVAILABLE
 978-0135957059    19        19          0         19        
 
 lifetime value of Ann Peeters: 73.45 EUR
-queries executed: 208
 log messages: 34
