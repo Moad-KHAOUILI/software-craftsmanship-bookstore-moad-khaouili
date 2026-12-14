@@ -104,12 +104,7 @@ public class OrderService {
             command.paymentMethod(),
             command.couponCode(),
             pricing);
-    String transactionId = null;
-    if (command.paymentMethod().isPaidAtCheckout()) {
-      transactionId =
-          payments.chargeAtCheckout(customer.email(), command.cardNumber(), order.total());
-    }
-    order.confirm(transactionId);
+    order.confirm(chargeIfPaidAtCheckout(command, customer, order));
     orders.save(order);
     events.publishAll(order.pullEvents());
 
@@ -118,6 +113,14 @@ public class OrderService {
     logger.log(
         "order " + order.id() + " placed by " + customerId + " for " + order.total().formatted());
     return order;
+  }
+
+  // Card and PayPal are charged now; a bank transfer is paid later, so there is no transaction yet.
+  private String chargeIfPaidAtCheckout(PlaceOrderCommand command, Customer customer, Order order) {
+    if (!command.paymentMethod().isPaidAtCheckout()) {
+      return null;
+    }
+    return payments.chargeAtCheckout(customer.email(), command.cardNumber(), order.total());
   }
 
   /**

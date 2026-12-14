@@ -39,6 +39,6 @@ public class InMemoryOrderRepository implements OrderRepository {
 
   @Override
   public List<Order> findByCustomer(CustomerId customerId) {
-    return orders.values().stream().filter(o -> o.customerId().equals(customerId)).toList();
+    return orders.values().stream().filter(order -> order.customerId().equals(customerId)).toList();
   }
 }
