@@ -175,7 +175,7 @@ class OrderServiceTest {
         customers,
         catalog,
         inventory,
-        new PaymentService(provider, logger),
+        new PaymentService(provider, (transactionId, cents) -> {}, logger),
         new OrderPricing(),
         events,
         logger);

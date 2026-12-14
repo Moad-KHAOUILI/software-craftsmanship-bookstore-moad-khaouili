@@ -4,6 +4,7 @@ import com.bookstore.billing.application.BillingService;
 import com.bookstore.billing.application.PaymentService;
 import com.bookstore.billing.domain.InvoicePaid;
 import com.bookstore.billing.domain.PaymentProvider;
+import com.bookstore.billing.infrastructure.ConsoleReceipts;
 import com.bookstore.billing.infrastructure.InMemoryInvoiceRepository;
 import com.bookstore.billing.infrastructure.LegacyPaymentGatewayAdapter;
 import com.bookstore.catalog.application.CatalogService;
@@ -95,7 +96,7 @@ public class Bookstore {
             customers,
             catalog,
             inventory,
-            new PaymentService(paymentProvider, logger),
+            new PaymentService(paymentProvider, new ConsoleReceipts(), logger),
             new OrderPricing(),
             events,
             logger);

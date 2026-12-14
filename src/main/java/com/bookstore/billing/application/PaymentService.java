@@ -13,21 +13,24 @@ import com.bookstore.shared.domain.Money;
 public class PaymentService {
 
   private final PaymentProvider provider;
+  private final PaymentReceipts receipts;
   private final Logger logger;
 
   /**
    * Creates the service.
    *
    * @param provider the payment provider
+   * @param receipts where the receipt of an accepted payment goes
    * @param logger the operations log
    */
-  public PaymentService(PaymentProvider provider, Logger logger) {
+  public PaymentService(PaymentProvider provider, PaymentReceipts receipts, Logger logger) {
     this.provider = provider;
+    this.receipts = receipts;
     this.logger = logger;
   }
 
   /**
-   * Charges a card or PayPal account and prints the receipt line.
+   * Charges a card or PayPal account and issues the receipt.
    *
    * @return the transaction id of the accepted payment
    * @throws DomainException if the provider refuses the payment
@@ -38,13 +41,7 @@ public class PaymentService {
       logger.error("payment refused: " + result.errorCode());
       throw new DomainException("payment refused: " + result.errorCode());
     }
-    // The receipt line goes to the console as it always did; the golden master records it.
-    System.out.println(
-        "payment accepted, transaction "
-            + result.transactionId()
-            + " for "
-            + (result.amountInCents() / 100.0)
-            + " EUR");
+    receipts.paymentAccepted(result.transactionId(), result.amountInCents());
     return result.transactionId();
   }
 }

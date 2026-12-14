@@ -32,6 +32,19 @@ class ArchitectureTest {
   }
 
   @Test
+  void onlyInfrastructureWritesToTheConsole() throws IOException {
+    List<String> violations = new ArrayList<>();
+    for (String layer : List.of("/domain/", "/application/")) {
+      for (Path file : javaFilesIn(layer)) {
+        if (Files.readString(file).contains("System.out")) {
+          violations.add(file.getFileName().toString());
+        }
+      }
+    }
+    assertEquals(List.of(), violations);
+  }
+
+  @Test
   void theRuleIsCheckedAgainstRealSourceFiles() throws IOException {
     assertTrue(javaFilesIn("/domain/").size() > 20, "the domain sources were not found");
   }
