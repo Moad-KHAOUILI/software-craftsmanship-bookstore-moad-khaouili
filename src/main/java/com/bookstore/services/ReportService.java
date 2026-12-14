@@ -77,15 +77,6 @@ public class ReportService {
     return result;
   }
 
-  // public String generateHtmlOrderReport() {
-  //     List<Order> orders = orderDao.findAll();
-  //     String result = "<table>";
-  //     for (Order order : orders) {
-  //         result = result + "<tr><td>" + order.getId() + "</td></tr>";
-  //     }
-  //     return result + "</table>";
-  // }
-
   public String generateBestsellerReport() {
     List<Order> orders = orderDao.findAll();
     String result = "BESTSELLERS\n";
