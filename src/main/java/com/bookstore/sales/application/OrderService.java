@@ -10,14 +10,11 @@ import com.bookstore.sales.domain.Buyer;
 import com.bookstore.sales.domain.Cart;
 import com.bookstore.sales.domain.CartItem;
 import com.bookstore.sales.domain.CartRepository;
-import com.bookstore.sales.domain.DeliveryOptions;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.sales.domain.OrderLine;
 import com.bookstore.sales.domain.OrderPricing;
 import com.bookstore.sales.domain.OrderRepository;
 import com.bookstore.sales.domain.OrderStatus;
-import com.bookstore.sales.domain.PaymentMethod;
-import com.bookstore.sales.domain.ShippingMethod;
 import com.bookstore.shared.application.EventBus;
 import com.bookstore.shared.application.Logger;
 import com.bookstore.shared.application.Text;
@@ -87,14 +84,8 @@ public class OrderService {
    * @throws DomainException if the customer is unknown, the cart is empty, a method is not
    *     supported, a book is unknown or out of stock, or the payment is refused
    */
-  public Order placeOrder(
-      CustomerId customerId,
-      String paymentMethod,
-      String shippingMethod,
-      String cardNumber,
-      boolean giftWrap,
-      boolean priority,
-      String couponCode) {
+  public Order placeOrder(PlaceOrderCommand command) {
+    CustomerId customerId = command.customerId();
     Customer customer =
         customers
             .findCustomer(customerId)
@@ -104,16 +95,19 @@ public class OrderService {
     if (lines.isEmpty()) {
       throw new DomainException("cart is empty");
     }
-    DeliveryOptions delivery =
-        new DeliveryOptions(ShippingMethod.fromCode(shippingMethod), priority, giftWrap);
-    PaymentMethod payment = PaymentMethod.fromCode(paymentMethod);
-
     Order order =
         Order.place(
-            orders.nextId(), buyer(customer), lines, delivery, payment, couponCode, pricing);
+            orders.nextId(),
+            buyer(customer),
+            lines,
+            command.delivery(),
+            command.paymentMethod(),
+            command.couponCode(),
+            pricing);
     String transactionId = null;
-    if (payment.isPaidAtCheckout()) {
-      transactionId = payments.chargeAtCheckout(customer.email(), cardNumber, order.total());
+    if (command.paymentMethod().isPaidAtCheckout()) {
+      transactionId =
+          payments.chargeAtCheckout(customer.email(), command.cardNumber(), order.total());
     }
     order.confirm(transactionId);
     orders.save(order);

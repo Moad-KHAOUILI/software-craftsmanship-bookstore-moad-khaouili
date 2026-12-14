@@ -7,6 +7,7 @@ import com.bookstore.catalog.domain.PriceRule;
 import com.bookstore.catalog.domain.Season;
 import com.bookstore.catalog.domain.SeasonalDiscount;
 import com.bookstore.customers.domain.Customer;
+import com.bookstore.sales.application.PlaceOrderCommand;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.shared.application.Text;
 import com.bookstore.shared.domain.Address;
@@ -28,6 +29,7 @@ public class Main {
 
   private static final Isbn CLEAN_CODE = new Isbn("978-0132350884");
   private static final Isbn DESIGN_PATTERNS = new Isbn("978-0201633610");
+  private static final String CARD_NUMBER = "4111111111111111";
 
   public static void main(String[] args) {
     Bookstore shop = new Bookstore();
@@ -69,7 +71,11 @@ public class Main {
             + shop.carts().cartTotal(ann.id()).formatted());
     Order order1 =
         shop.orders()
-            .placeOrder(ann.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+            .placeOrder(
+                PlaceOrderCommand.forCustomer(ann.id())
+                    .payingWith("CARD", CARD_NUMBER)
+                    .shippedBy("STANDARD")
+                    .build());
     System.out.println();
     System.out.println(shop.orders().printOrderSummary(order1.id()));
     System.out.println();
@@ -93,7 +99,14 @@ public class Main {
     shop.carts().addToCart(luc.id(), "978-0321125215", 1);
     Order order2 =
         shop.orders()
-            .placeOrder(luc.id(), "PAYPAL", "EXPRESS", "4111111111111111", true, true, "WELCOME10");
+            .placeOrder(
+                PlaceOrderCommand.forCustomer(luc.id())
+                    .payingWith("PAYPAL", CARD_NUMBER)
+                    .shippedBy("EXPRESS")
+                    .giftWrapped()
+                    .withPriority()
+                    .withCoupon("WELCOME10")
+                    .build());
     System.out.println();
     System.out.println(shop.orders().printOrderSummary(order2.id()));
 
@@ -101,7 +114,12 @@ public class Main {
     System.out.println("--- SCENARIO 4: student, bank transfer, invoice paid later ---");
     shop.carts().addToCart(sam.id(), "978-0134757599", 1);
     Order order3 =
-        shop.orders().placeOrder(sam.id(), "TRANSFER", "PICKUP", null, false, false, null);
+        shop.orders()
+            .placeOrder(
+                PlaceOrderCommand.forCustomer(sam.id())
+                    .payingByTransfer()
+                    .shippedBy("PICKUP")
+                    .build());
     System.out.println();
     System.out.println(shop.orders().printOrderSummary(order3.id()));
     Invoice invoice3 = shop.billing().invoiceForOrder(order3.id()).orElseThrow();
@@ -116,7 +134,11 @@ public class Main {
     shop.carts().addToCart(sam.id(), "978-0132350884", 3);
     Order order4 =
         shop.orders()
-            .placeOrder(sam.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+            .placeOrder(
+                PlaceOrderCommand.forCustomer(sam.id())
+                    .payingWith("CARD", CARD_NUMBER)
+                    .shippedBy("STANDARD")
+                    .build());
     shop.orders().cancelOrder(order4.id());
     System.out.println("order 4 status: " + shop.orders().order(order4.id()).status().code());
 
@@ -124,14 +146,22 @@ public class Main {
     System.out.println("--- SCENARIO 6: things that go wrong ---");
     try {
       shop.orders()
-          .placeOrder(ann.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+          .placeOrder(
+              PlaceOrderCommand.forCustomer(ann.id())
+                  .payingWith("CARD", CARD_NUMBER)
+                  .shippedBy("STANDARD")
+                  .build());
     } catch (DomainException e) {
       System.out.println("caught: " + e.getMessage());
     }
     try {
       shop.carts().addToCart(ann.id(), "978-0132350884", 1);
       shop.orders()
-          .placeOrder(ann.id(), "BITCOIN", "STANDARD", "4111111111111111", false, false, null);
+          .placeOrder(
+              PlaceOrderCommand.forCustomer(ann.id())
+                  .payingWith("BITCOIN", CARD_NUMBER)
+                  .shippedBy("STANDARD")
+                  .build());
     } catch (DomainException e) {
       System.out.println("caught: " + e.getMessage());
     }
