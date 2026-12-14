@@ -13,8 +13,10 @@ import com.bookstore.customers.application.CustomerService;
 import com.bookstore.customers.infrastructure.InMemoryCustomerRepository;
 import com.bookstore.external.LegacyPaymentGatewayClient;
 import com.bookstore.inventory.application.InventoryService;
+import com.bookstore.inventory.domain.StockReplenished;
 import com.bookstore.inventory.infrastructure.InMemoryStockRepository;
 import com.bookstore.notification.application.OrderNotifications;
+import com.bookstore.notification.application.WaitlistNotifications;
 import com.bookstore.notification.infrastructure.ConsoleEmailSender;
 import com.bookstore.reporting.application.ReportService;
 import com.bookstore.sales.application.CartService;
@@ -33,6 +35,16 @@ import com.bookstore.shared.infrastructure.ConsoleLogger;
 import com.bookstore.shared.infrastructure.InMemoryEventBus;
 import com.bookstore.shipping.application.ShippingService;
 import com.bookstore.shipping.infrastructure.InMemoryShipmentRepository;
+import com.bookstore.waitlist.application.WaitlistService;
+import com.bookstore.waitlist.domain.CopyReserved;
+import com.bookstore.waitlist.domain.ReservationExpired;
+import com.bookstore.waitlist.domain.ReservationFactory;
+import com.bookstore.waitlist.domain.ReservationRepository;
+import com.bookstore.waitlist.infrastructure.CatalogBookListing;
+import com.bookstore.waitlist.infrastructure.CustomerServiceDirectory;
+import com.bookstore.waitlist.infrastructure.InMemoryReservationRepository;
+import com.bookstore.waitlist.infrastructure.InMemoryWaitingListRepository;
+import com.bookstore.waitlist.infrastructure.InventoryWarehouseStock;
 import java.time.Clock;
 
 /**
@@ -55,6 +67,7 @@ public class Bookstore {
   private final BillingService billing;
   private final ShippingService shipping;
   private final ReportService reports;
+  private final WaitlistService waitlist;
 
   /** Creates a bookstore with empty in-memory storage and today's clock. */
   public Bookstore() {
@@ -64,7 +77,7 @@ public class Bookstore {
   /**
    * Creates a bookstore with empty in-memory storage.
    *
-   * @param clock the clock that dates reports
+   * @param clock the clock that dates reports and times reservations
    */
   public Bookstore(Clock clock) {
     PaymentProvider paymentProvider =
@@ -89,14 +102,29 @@ public class Bookstore {
     billing = new BillingService(new InMemoryInvoiceRepository(), paymentProvider, events, logger);
     shipping = new ShippingService(new InMemoryShipmentRepository(), logger);
     reports = new ReportService(orders, inventory, clock);
-    OrderNotifications notifications =
-        new OrderNotifications(new ConsoleEmailSender(), billing, shipping, SHOP_NAME);
+    ReservationRepository reservations = new InMemoryReservationRepository();
+    waitlist =
+        new WaitlistService(
+            new InMemoryWaitingListRepository(),
+            reservations,
+            new ReservationFactory(reservations, clock, ReservationFactory.DEFAULT_HOLD_PERIOD),
+            new InventoryWarehouseStock(inventory),
+            new CustomerServiceDirectory(customers),
+            new CatalogBookListing(catalog),
+            events,
+            clock,
+            logger);
+    ConsoleEmailSender mail = new ConsoleEmailSender();
+    OrderNotifications notifications = new OrderNotifications(mail, billing, shipping, SHOP_NAME);
+    WaitlistNotifications waitlistNotifications =
+        new WaitlistNotifications(mail, clock.getZone(), SHOP_NAME);
 
-    subscribeToEvents(notifications);
+    subscribeToEvents(notifications, waitlistNotifications);
   }
 
   // The order of the subscriptions is the order of the reactions, and so of the output.
-  private void subscribeToEvents(OrderNotifications notifications) {
+  private void subscribeToEvents(
+      OrderNotifications notifications, WaitlistNotifications waitlistNotifications) {
     events.subscribe(
         BookAddedToCatalog.class,
         event -> inventory.registerStock(event.isbn(), event.initialStock()));
@@ -120,9 +148,16 @@ public class Bookstore {
         OrderCancelled.class,
         event -> event.items().forEach(i -> inventory.release(i.isbn(), i.quantity())));
     events.subscribe(OrderCancelled.class, notifications::announceCancellation);
+    events.subscribe(
+        OrderCancelled.class,
+        event -> event.items().forEach(i -> waitlist.offerAvailableCopies(i.isbn())));
 
     events.subscribe(
         InvoicePaid.class, event -> orders.recordPayment(event.orderId(), event.transactionId()));
+
+    events.subscribe(StockReplenished.class, event -> waitlist.offerAvailableCopies(event.isbn()));
+    events.subscribe(CopyReserved.class, waitlistNotifications::announceReservation);
+    events.subscribe(ReservationExpired.class, waitlistNotifications::announceExpiry);
   }
 
   private void reserveStock(OrderPlaced event) {
@@ -161,6 +196,10 @@ public class Bookstore {
 
   public ReportService reports() {
     return reports;
+  }
+
+  public WaitlistService waitlist() {
+    return waitlist;
   }
 
   /** Returns how many informational messages were logged so far. */
