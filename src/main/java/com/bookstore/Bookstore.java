@@ -141,17 +141,17 @@ public class Bookstore {
     events.subscribe(OrderShipped.class, event -> shipping.handOverToCarrier(event.orderId()));
     events.subscribe(
         OrderShipped.class,
-        event -> event.items().forEach(i -> inventory.shipOut(i.isbn(), i.quantity())));
+        event -> event.items().forEach(item -> inventory.shipOut(item.isbn(), item.quantity())));
     events.subscribe(OrderDelivered.class, event -> shipping.markDelivered(event.orderId()));
 
     events.subscribe(OrderCancelled.class, billing::refundInvoiceFor);
     events.subscribe(
         OrderCancelled.class,
-        event -> event.items().forEach(i -> inventory.release(i.isbn(), i.quantity())));
+        event -> event.items().forEach(item -> inventory.release(item.isbn(), item.quantity())));
     events.subscribe(OrderCancelled.class, notifications::announceCancellation);
     events.subscribe(
         OrderCancelled.class,
-        event -> event.items().forEach(i -> waitlist.offerAvailableCopies(i.isbn())));
+        event -> event.items().forEach(item -> waitlist.offerAvailableCopies(item.isbn())));
 
     events.subscribe(
         InvoicePaid.class, event -> orders.recordPayment(event.orderId(), event.transactionId()));

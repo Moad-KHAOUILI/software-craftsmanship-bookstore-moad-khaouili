@@ -32,6 +32,8 @@ public class InMemoryCustomerRepository implements CustomerRepository {
 
   @Override
   public Optional<Customer> findByEmail(EmailAddress email) {
-    return customers.values().stream().filter(c -> c.email().equals(email)).findFirst();
+    return customers.values().stream()
+        .filter(customer -> customer.email().equals(email))
+        .findFirst();
   }
 }

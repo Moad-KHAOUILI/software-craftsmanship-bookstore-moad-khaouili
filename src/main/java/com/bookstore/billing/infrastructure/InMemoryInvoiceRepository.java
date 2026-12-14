@@ -31,6 +31,8 @@ public class InMemoryInvoiceRepository implements InvoiceRepository {
 
   @Override
   public Optional<Invoice> findByOrderId(OrderId orderId) {
-    return invoices.values().stream().filter(i -> i.orderId().equals(orderId)).findFirst();
+    return invoices.values().stream()
+        .filter(invoice -> invoice.orderId().equals(orderId))
+        .findFirst();
   }
 }

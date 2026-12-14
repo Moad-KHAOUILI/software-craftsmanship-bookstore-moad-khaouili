@@ -26,6 +26,8 @@ public class InMemoryShipmentRepository implements ShipmentRepository {
 
   @Override
   public Optional<Shipment> findByOrderId(OrderId orderId) {
-    return shipments.values().stream().filter(s -> s.orderId().equals(orderId)).findFirst();
+    return shipments.values().stream()
+        .filter(shipment -> shipment.orderId().equals(orderId))
+        .findFirst();
   }
 }
