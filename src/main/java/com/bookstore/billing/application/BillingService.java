@@ -5,6 +5,7 @@ import com.bookstore.billing.infrastructure.InvoiceDao;
 import com.bookstore.external.LegacyPaymentGatewayClient;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.sales.infrastructure.OrderDao;
+import com.bookstore.shared.domain.Country;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
 import java.util.Date;
@@ -23,22 +24,7 @@ public class BillingService {
     }
     amountExclVat = amountExclVat - order.getDiscountAmount();
 
-    double vat;
-    if (order.getCustomer().getCountry().equals("BE")) {
-      vat = 0.21;
-    } else if (order.getCustomer().getCountry().equals("NL")) {
-      vat = 0.21;
-    } else if (order.getCustomer().getCountry().equals("LU")) {
-      vat = 0.17;
-    } else if (order.getCustomer().getCountry().equals("FR")) {
-      vat = 0.20;
-    } else if (order.getCustomer().getCountry().equals("DE")) {
-      vat = 0.19;
-    } else if (order.getCustomer().getCountry().equals("US")) {
-      vat = 0.07;
-    } else {
-      vat = 0.21;
-    }
+    double vat = new Country(order.getCustomer().getCountry()).vatRate();
 
     Invoice invoice = new Invoice();
     invoice.setId(invoiceDao.nextId());

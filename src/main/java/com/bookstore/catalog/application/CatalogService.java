@@ -3,6 +3,7 @@ package com.bookstore.catalog.application;
 import com.bookstore.catalog.domain.Book;
 import com.bookstore.catalog.infrastructure.BookDao;
 import com.bookstore.inventory.application.InventoryService;
+import com.bookstore.shared.domain.Country;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
 
@@ -30,22 +31,7 @@ public class CatalogService {
 
   public double getPriceWithVat(String isbn, String country) {
     Book book = bookDao.findByIsbn(isbn);
-    double vat;
-    if (country.equals("BE")) {
-      vat = 0.21;
-    } else if (country.equals("NL")) {
-      vat = 0.21;
-    } else if (country.equals("LU")) {
-      vat = 0.17;
-    } else if (country.equals("FR")) {
-      vat = 0.20;
-    } else if (country.equals("DE")) {
-      vat = 0.19;
-    } else if (country.equals("US")) {
-      vat = 0.07;
-    } else {
-      vat = 0.21;
-    }
+    double vat = new Country(country).vatRate();
     return Utils.round2(book.getPrice() * (1 + vat));
   }
 }

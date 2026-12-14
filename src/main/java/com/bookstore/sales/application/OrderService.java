@@ -17,6 +17,7 @@ import com.bookstore.sales.domain.OrderLine;
 import com.bookstore.sales.infrastructure.CartDao;
 import com.bookstore.sales.infrastructure.OrderDao;
 import com.bookstore.sales.infrastructure.OrderLineDao;
+import com.bookstore.shared.domain.Country;
 import com.bookstore.shared.infrastructure.Config;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
@@ -137,22 +138,7 @@ public class OrderService {
       discount = discount + 5.0;
     }
 
-    double vat;
-    if (client.getCountry().equals("BE")) {
-      vat = 0.21;
-    } else if (client.getCountry().equals("NL")) {
-      vat = 0.21;
-    } else if (client.getCountry().equals("LU")) {
-      vat = 0.17;
-    } else if (client.getCountry().equals("FR")) {
-      vat = 0.20;
-    } else if (client.getCountry().equals("DE")) {
-      vat = 0.19;
-    } else if (client.getCountry().equals("US")) {
-      vat = 0.07;
-    } else {
-      vat = 0.21;
-    }
+    double vat = new Country(client.getCountry()).vatRate();
     double vatAmount = (subTotal - discount) * vat;
 
     double shippingCost = 4.99;
