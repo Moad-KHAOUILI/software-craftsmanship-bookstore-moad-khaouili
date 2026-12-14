@@ -14,10 +14,13 @@ import com.bookstore.sales.domain.Cart;
 import com.bookstore.sales.domain.CartItem;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.sales.domain.OrderLine;
+import com.bookstore.sales.domain.OrderPricing;
+import com.bookstore.sales.domain.PriceBreakdown;
 import com.bookstore.sales.infrastructure.CartDao;
 import com.bookstore.sales.infrastructure.OrderDao;
 import com.bookstore.sales.infrastructure.OrderLineDao;
 import com.bookstore.shared.domain.Country;
+import com.bookstore.shared.domain.Money;
 import com.bookstore.shared.infrastructure.Config;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
@@ -37,6 +40,7 @@ public class OrderService {
   private InventoryService inventoryService = new InventoryService();
   private CustomerService customerService = new CustomerService();
   private Logger logger = Logger.getInstance();
+  private OrderPricing pricing = new OrderPricing();
 
   public Order placeOrder(
       String userId,
@@ -96,80 +100,22 @@ public class OrderService {
       weight = weight + (book.getWeightGrams() * item.quantity);
     }
 
-    // calculate the discount
-    // TODO the marketing team wants configurable discount rules (ticket BOOK-233)
-    double discount = 0.0;
-    if (client.getType().equals("GOLD")) {
-      if (subTotal > 100) {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal * 0.20;
-        } else {
-          discount = subTotal * 0.15;
-        }
-      } else {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal * 0.12;
-        } else {
-          discount = subTotal * 0.10;
-        }
-      }
-    } else if (client.getType().equals("STUDENT")) {
-      if (subTotal > 100) {
-        discount = subTotal * 0.10;
-      } else {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal * 0.08;
-        } else {
-          discount = subTotal * 0.05;
-        }
-      }
-    } else if (client.getType().equals("STAFF")) {
-      discount = subTotal * 0.25;
-    } else {
-      if (couponCode != null && couponCode.equals("SUMMER")) {
-        discount = subTotal * 0.05;
-      } else if (couponCode != null && couponCode.equals("WELCOME10")) {
-        discount = 10.0;
-      } else {
-        discount = 0.0;
-      }
-    }
-    if (client.getLoyaltyPoints() > 500) {
-      discount = discount + 5.0;
-    }
-
-    double vat = new Country(client.getCountry()).vatRate();
-    double vatAmount = (subTotal - discount) * vat;
-
-    double shippingCost = 4.99;
-    if (shippingMethod.equals("PICKUP")) {
-      shippingCost = 0.0;
-    } else if (shippingMethod.equals("EXPRESS")) {
-      shippingCost = 12.50;
-    }
-    if (weight > 2000) {
-      shippingCost = shippingCost + 3.0;
-    }
-    if (priority) {
-      shippingCost = shippingCost * 1.5;
-    }
-    if (!client.getCountry().equals("BE")) {
-      shippingCost = shippingCost + 7.5;
-    }
-    if (subTotal > 50 && shippingMethod.equals("STANDARD")) {
-      shippingCost = 0.0;
-    }
-
-    double total = subTotal - discount + vatAmount + shippingCost;
-    if (giftWrap) {
-      total = total + 3.5;
-    }
-
-    order.setSubTotal(Utils.round2(subTotal));
-    order.setDiscountAmount(Utils.round2(discount));
-    order.setVatAmount(Utils.round2(vatAmount));
-    order.setShippingCost(Utils.round2(shippingCost));
-    order.setTotal(Utils.round2(total));
+    PriceBreakdown price =
+        pricing.price(
+            Money.of(subTotal),
+            weight,
+            client.getType(),
+            client.getLoyaltyPoints(),
+            new Country(client.getCountry()),
+            shippingMethod,
+            priority,
+            giftWrap,
+            couponCode);
+    order.setSubTotal(price.subTotal().rounded().toDouble());
+    order.setDiscountAmount(price.discount().rounded().toDouble());
+    order.setVatAmount(price.vat().rounded().toDouble());
+    order.setShippingCost(price.shippingCost().rounded().toDouble());
+    order.setTotal(price.total().rounded().toDouble());
 
     if (paymentMethod.equals("CARD") || paymentMethod.equals("PAYPAL")) {
       LegacyPaymentGatewayClient gateway = new LegacyPaymentGatewayClient();
