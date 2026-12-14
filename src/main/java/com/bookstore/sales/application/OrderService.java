@@ -20,6 +20,7 @@ import com.bookstore.sales.infrastructure.CartDao;
 import com.bookstore.sales.infrastructure.OrderDao;
 import com.bookstore.sales.infrastructure.OrderLineDao;
 import com.bookstore.shared.domain.Country;
+import com.bookstore.shared.domain.CustomerType;
 import com.bookstore.shared.domain.Money;
 import com.bookstore.shared.infrastructure.Config;
 import com.bookstore.shared.infrastructure.Logger;
@@ -104,7 +105,7 @@ public class OrderService {
         pricing.price(
             Money.of(subTotal),
             weight,
-            client.getType(),
+            CustomerType.fromCode(client.getType()),
             client.getLoyaltyPoints(),
             new Country(client.getCountry()),
             shippingMethod,

@@ -1,18 +1,24 @@
 package com.bookstore.sales.domain;
 
+import com.bookstore.sales.domain.discount.DiscountPolicies;
 import com.bookstore.shared.domain.Country;
+import com.bookstore.shared.domain.CustomerType;
 import com.bookstore.shared.domain.Money;
 
 /** Calculates the discount, VAT, shipping cost and total of an order. */
 public class OrderPricing {
 
   private static final Money GIFT_WRAP_PRICE = Money.of(3.5);
+  private static final int LOYALTY_BONUS_THRESHOLD = 500;
+  private static final Money LOYALTY_BONUS = Money.of(5.0);
+
+  private final DiscountPolicies discountPolicies = new DiscountPolicies();
 
   /** Calculates the price of an order. */
   public PriceBreakdown price(
       Money subTotal,
       int weightGrams,
-      String customerType,
+      CustomerType customerType,
       int loyaltyPoints,
       Country country,
       String shippingMethod,
@@ -29,47 +35,11 @@ public class OrderPricing {
     return new PriceBreakdown(subTotal, discount, vat, shippingCost, total);
   }
 
-  // TODO the marketing team wants configurable discount rules (ticket BOOK-233)
   private Money discount(
-      Money subTotal, String customerType, int loyaltyPoints, String couponCode) {
-    Money discount;
-    if (customerType.equals("GOLD")) {
-      if (subTotal.isMoreThan(100)) {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal.times(0.20);
-        } else {
-          discount = subTotal.times(0.15);
-        }
-      } else {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal.times(0.12);
-        } else {
-          discount = subTotal.times(0.10);
-        }
-      }
-    } else if (customerType.equals("STUDENT")) {
-      if (subTotal.isMoreThan(100)) {
-        discount = subTotal.times(0.10);
-      } else {
-        if (couponCode != null && couponCode.equals("SUMMER")) {
-          discount = subTotal.times(0.08);
-        } else {
-          discount = subTotal.times(0.05);
-        }
-      }
-    } else if (customerType.equals("STAFF")) {
-      discount = subTotal.times(0.25);
-    } else {
-      if (couponCode != null && couponCode.equals("SUMMER")) {
-        discount = subTotal.times(0.05);
-      } else if (couponCode != null && couponCode.equals("WELCOME10")) {
-        discount = Money.of(10.0);
-      } else {
-        discount = Money.ZERO;
-      }
-    }
-    if (loyaltyPoints > 500) {
-      discount = discount.plus(Money.of(5.0));
+      Money subTotal, CustomerType customerType, int loyaltyPoints, String couponCode) {
+    Money discount = discountPolicies.forType(customerType).discountOn(subTotal, couponCode);
+    if (loyaltyPoints > LOYALTY_BONUS_THRESHOLD) {
+      discount = discount.plus(LOYALTY_BONUS);
     }
     return discount;
   }
