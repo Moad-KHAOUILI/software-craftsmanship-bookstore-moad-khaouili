@@ -6,17 +6,12 @@ import com.bookstore.sales.application.OrderService;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.sales.domain.OrderLine;
 import com.bookstore.shared.application.Text;
-import com.bookstore.shared.domain.Money;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Reports for the bookstore owner. Reads Sales and Inventory; changes nothing. */
 public class ReportService {
-
-  private static final String RULE = "==========================================================";
 
   private final OrderService orders;
   private final InventoryService inventory;
@@ -37,58 +32,15 @@ public class ReportService {
 
   /** Returns every order as a semicolon-separated table with a grand total. */
   public String csvOrderReport() {
-    List<Order> all = orders.allOrders();
-    String result = "order;client;country;lines;subtotal;discount;vat;shipping;total;status\n";
-    Money grandTotal = Money.ZERO;
-    for (Order order : all) {
-      result =
-          result
-              + order.id()
-              + ";"
-              + order.customerName()
-              + ";"
-              + order.deliveryAddress().country()
-              + ";"
-              + order.itemCount()
-              + ";"
-              + order.subTotal().toDouble()
-              + ";"
-              + order.discount().toDouble()
-              + ";"
-              + order.vat().toDouble()
-              + ";"
-              + order.shippingCost().toDouble()
-              + ";"
-              + order.total().toDouble()
-              + ";"
-              + order.status().code()
-              + "\n";
-      grandTotal = grandTotal.plus(order.total());
-    }
-    return result + ";;;;;;;;" + grandTotal.rounded().toDouble() + ";\n";
+    return new CsvOrderReport().generate(orders.allOrders());
   }
 
   /** Returns every order as a dated, fixed-width table with a grand total. */
   public String textOrderReport() {
-    List<Order> all = orders.allOrders();
-    String result = "ORDER REPORT " + LocalDate.now(clock) + "\n" + RULE + "\n";
-    Money grandTotal = Money.ZERO;
-    for (Order order : all) {
-      result =
-          result
-              + Text.pad(order.id().value(), 10)
-              + Text.pad(order.customerName(), 20)
-              + Text.pad(order.deliveryAddress().country().code(), 5)
-              + Text.pad(order.itemCount() + " items", 12)
-              + Text.pad(order.total().formatted(), 14)
-              + order.status().code()
-              + "\n";
-      grandTotal = grandTotal.plus(order.total());
-    }
-    return result + RULE + "\n" + "TOTAL: " + grandTotal.rounded().formatted() + "\n";
+    return new TextOrderReport(clock).generate(orders.allOrders());
   }
 
-  /** Returns the number of copies sold per title, cancelled orders included. */
+  /** /** Returns the number of copies sold per title, cancelled orders included. */
   public String bestsellerReport() {
     Map<String, Integer> copiesPerTitle = new HashMap<>();
     for (Order order : orders.allOrders()) {
