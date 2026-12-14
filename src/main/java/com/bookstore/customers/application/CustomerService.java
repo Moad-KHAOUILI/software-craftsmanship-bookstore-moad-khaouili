@@ -24,7 +24,7 @@ public class CustomerService {
     if (name == null || name.trim().length() == 0) {
       throw new RuntimeException("name is required");
     }
-    if (email == null || !email.contains("@") || !email.contains(".")) {
+    if (!Utils.isValidEmail(email)) {
       throw new RuntimeException("invalid email");
     }
     if (customerDao.findByEmail(email) != null) {
