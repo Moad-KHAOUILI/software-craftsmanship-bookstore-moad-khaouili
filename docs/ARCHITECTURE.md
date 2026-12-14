@@ -99,6 +99,36 @@ Solid arrows are direct calls (a query or a port), dotted arrows are domain even
 are published on a synchronous in-process bus ([ADR 0006](adr/0006-domain-events-on-a-synchronous-bus.md));
 the order of the subscriptions in `Bookstore` is the order of the reactions.
 
+### The path of a request: placing an order
+
+```mermaid
+sequenceDiagram
+  participant Main as Main (caller)
+  participant OS as OrderService<br/>sales.application
+  participant O as Order<br/>sales.domain
+  participant P as PaymentService<br/>billing.application
+  participant A as LegacyPaymentGatewayAdapter<br/>billing.infrastructure
+  participant R as OrderRepository<br/>(in memory)
+  participant Bus as EventBus
+
+  Main->>OS: placeOrder(PlaceOrderCommand)
+  OS->>OS: load customer and cart, check stock and prices
+  OS->>O: Order.place(id, buyer, lines, delivery, payment, coupon, pricing)
+  O-->>OS: order with its amounts (NEW)
+  OS->>P: chargeAtCheckout(email, card, total)
+  P->>A: charge(...)
+  A-->>P: PaymentResult (accepted, transaction id)
+  OS->>O: confirm(transaction id)
+  Note over O: status PAID, raises OrderPlaced
+  OS->>R: save(order)
+  OS->>Bus: publish(OrderPlaced)
+  Note over Bus: inventory reserves, billing issues the invoice,<br/>shipping creates the shipment, notification mails,<br/>customers earn loyalty points
+  OS-->>Main: order
+```
+
+A refused payment throws before anything is saved or published, so no other context reacts to an
+order that does not exist.
+
 ### Context map
 
 | Upstream → downstream | Relationship | How |
