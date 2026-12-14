@@ -7,6 +7,7 @@ import com.bookstore.customers.infrastructure.CustomerDao;
 import com.bookstore.sales.domain.Cart;
 import com.bookstore.sales.domain.CartItem;
 import com.bookstore.sales.infrastructure.CartDao;
+import com.bookstore.shared.domain.Country;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
 
@@ -67,20 +68,7 @@ public class CartService {
       Book book = bookDao.findByIsbn(item.isbn);
       total = total + (book.getPrice() * item.quantity);
     }
-    double vat;
-    if (customer.getCountry().equals("BE")) {
-      vat = 0.21;
-    } else if (customer.getCountry().equals("NL")) {
-      vat = 0.21;
-    } else if (customer.getCountry().equals("LU")) {
-      vat = 0.17;
-    } else if (customer.getCountry().equals("FR")) {
-      vat = 0.20;
-    } else if (customer.getCountry().equals("DE")) {
-      vat = 0.19;
-    } else {
-      vat = 0.21;
-    }
+    double vat = new Country(customer.getCountry()).vatRate();
     return Utils.round2(total + (total * vat));
   }
 
