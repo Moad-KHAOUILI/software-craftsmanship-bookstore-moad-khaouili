@@ -197,10 +197,10 @@ public class Main {
       String shippingLine =
           shipment
               .map(
-                  s ->
+                  found ->
                       order.shippingCost().formatted()
                           + " on the order, "
-                          + s.cost().formatted()
+                          + found.cost().formatted()
                           + " on the shipment")
               .orElse("no shipment");
       System.out.println(
