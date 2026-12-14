@@ -19,7 +19,8 @@ The top-level packages are the bounded contexts: `catalog`, `inventory`, `custom
 - `infrastructure`: repository implementations and adapters.
 
 `ArchitectureTest` fails the build when a `domain` class imports `application` or
-`infrastructure`, or an `application` class imports `infrastructure`. `Bookstore` (the composition
+`infrastructure`, when an `application` class imports `infrastructure`, or when a class in either
+layer writes to the console. `Bookstore` (the composition
 root) is the only class that creates infrastructure objects.
 
 ## Consequences

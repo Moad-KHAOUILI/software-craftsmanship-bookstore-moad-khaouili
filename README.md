@@ -34,11 +34,13 @@ they test.
 - **Unit tests** for the aggregates, value objects, pricing rules and application services. One
   behaviour per test, Arrange/Act/Assert, names that read as a sentence. Real domain objects are
   used everywhere; the only doubles are the payment provider (a stub), the logger (a fake that
-  records) and, in `WaitlistServiceTest`, the ports of the waiting list.
+  records), a receipt printer that does nothing and, in `WaitlistServiceTest`, the ports of the
+  waiting list.
 - **Integration tests**: `LegacyPaymentGatewayAdapterTest` against the provider's real client, and
   `WaitlistFlowTest` through the whole system with a clock the test moves forward.
 - **Architecture test** (`ArchitectureTest`): fails when the domain imports the application or
-  infrastructure layer, or the application layer imports infrastructure.
+  infrastructure layer, when the application layer imports infrastructure, or when either writes
+  to the console.
 
 ## Layout
 

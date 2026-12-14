@@ -100,6 +100,9 @@ One line per item: the smell or violation → the move → the reason. Commit id
 | Long parameter list, two unnamed booleans: `placeOrder(…7 args…)` | Introduce parameter object `PlaceOrderCommand` with a builder (`3bfe777`) | Swapping `giftWrap` and `priority` compiled silently |
 | Long parameter list, data clump: `register` with eight strings | Introduce parameter object `Registration` with an `Address` (`38bc9cc`) | Zip code and city could be swapped unnoticed |
 | Duplicated skeleton: text and CSV report | Form Template Method (`382fe7c`) | The loop and the total exist once |
+| Dependency rule: an application service (`PaymentService`) printed its receipt with `System.out` | Move the receipt behind a `PaymentReceipts` port, printed by `ConsoleReceipts` in infrastructure; `ArchitectureTest` now forbids console output in domain and application (`bd4e960`) | The use case should not decide the output medium; found in a final self-review |
+| Long method: `placeOrder` still mixed the payment decision into the order flow | Extract method `chargeIfPaidAtCheckout` (`5f35988`) | The method reads as its steps; the rule gets a name |
+| Our own naming rule broken by one-letter lambda parameters | Rename them after what they hold (`9d4ea71`, `acba89f`) | A rule we state in the README must hold in the code |
 
 **Left apart on purpose (DRY is a question):** `OrderNotifications` and `WaitlistNotifications`
 both build an e-mail body, and the in-memory repositories look alike. They would not change
@@ -138,7 +141,7 @@ Extension patterns are in section 5.
 | No unit tests | Unit tests per aggregate, value object, pricing rule and service; one behaviour per test, sentence names, Arrange/Act/Assert (`1291563`, `975008f`) | They say *where* a change broke something, which the golden master cannot |
 | Tests coupled to mocks of our own classes | Real domain objects and in-memory repositories; a stub only for the payment provider and a recording fake for the logger | The cheapest double that works; tests survive refactoring |
 | Time-dependent logic (report date, reservation deadline) | Inject a `Clock`; tests use a fixed or a movable clock | Deterministic tests |
-| A dependency rule that only lives in a document | `ArchitectureTest` fails the build on a forbidden import | A rule nobody checks erodes |
+| A dependency rule that only lives in a document | `ArchitectureTest` fails the build on a forbidden import or on console output outside infrastructure | A rule nobody checks erodes |
 
 ### 3.6 Revisits
 
