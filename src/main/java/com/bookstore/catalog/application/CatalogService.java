@@ -5,8 +5,6 @@ import com.bookstore.catalog.infrastructure.BookDao;
 import com.bookstore.inventory.application.InventoryService;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
-import java.util.ArrayList;
-import java.util.List;
 
 public class CatalogService {
 
@@ -30,50 +28,6 @@ public class CatalogService {
     return bookDao.findByIsbn(isbn);
   }
 
-  public List<Book> getAllBooks() {
-    return bookDao.findAll();
-  }
-
-  public List<Book> search(String titlePart, String genre, double maxPrice) {
-    List<Book> result = new ArrayList<Book>();
-    List<Book> all = bookDao.findAll();
-    for (int i = 0; i < all.size(); i++) {
-      Book book = all.get(i);
-      boolean matches = true;
-      if (titlePart != null && titlePart.length() > 0) {
-        if (!book.getTitel().toLowerCase().contains(titlePart.toLowerCase())) {
-          matches = false;
-        }
-      }
-      if (genre != null && genre.length() > 0) {
-        if (!book.getGenre().equals(genre)) {
-          matches = false;
-        }
-      }
-      if (maxPrice > 0) {
-        if (book.getPrice() > maxPrice) {
-          matches = false;
-        }
-      }
-      if (matches) {
-        result.add(book);
-      }
-    }
-    return result;
-  }
-
-  public List<Book> searchByAuthor(String authorPart) {
-    List<Book> result = new ArrayList<Book>();
-    List<Book> all = bookDao.findAll();
-    for (int i = 0; i < all.size(); i++) {
-      Book book = all.get(i);
-      if (book.getAuthor().toLowerCase().contains(authorPart.toLowerCase())) {
-        result.add(book);
-      }
-    }
-    return result;
-  }
-
   public double getPriceWithVat(String isbn, String country) {
     Book book = bookDao.findByIsbn(isbn);
     double vat;
@@ -93,11 +47,5 @@ public class CatalogService {
       vat = 0.21;
     }
     return Utils.round2(book.getPrice() * (1 + vat));
-  }
-
-  public void decreaseStock(String isbn, int amount) {
-    Book book = bookDao.findByIsbn(isbn);
-    book.setStock(book.getStock() - amount);
-    bookDao.save(book);
   }
 }

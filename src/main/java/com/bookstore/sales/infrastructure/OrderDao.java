@@ -41,17 +41,6 @@ public class OrderDao {
     return result;
   }
 
-  public List<Order> findByStatus(String status) {
-    List<Order> result = new ArrayList<Order>();
-    List<Order> all = findAll();
-    for (int i = 0; i < all.size(); i++) {
-      if (all.get(i).getStatus().equals(status)) {
-        result.add(all.get(i));
-      }
-    }
-    return result;
-  }
-
   private static int sequence = 0;
 
   public String nextId() {

@@ -22,7 +22,6 @@ import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
 import com.bookstore.shipping.application.ShippingService;
 import java.util.Date;
-import java.util.List;
 import java.util.Map;
 
 public class OrderService {
@@ -321,54 +320,6 @@ public class OrderService {
     logger.log("order " + orderId + " cancelled");
   }
 
-  public double getOrderTotal(String orderId) {
-    Order order = orderDao.findById(orderId);
-    double subTotal = 0.0;
-    for (int i = 0; i < order.getLines().size(); i++) {
-      subTotal = subTotal + order.getLines().get(i).getLineTotal();
-    }
-    double vat = Utils.vatFor(order.getCustomer().getCountry());
-    double total =
-        subTotal
-            - order.getDiscountAmount()
-            + ((subTotal - order.getDiscountAmount()) * vat)
-            + order.getShippingCost();
-    if (order.isGiftWrap()) {
-      total = total + 3.5;
-    }
-    return Utils.round2(total);
-  }
-
-  public String printOrderAsHtml(String orderId) {
-    Order order = orderDao.findById(orderId);
-    String html = "<html><body>";
-    html = html + "<h1>Order " + order.getId() + "</h1>";
-    html =
-        html
-            + "<p>"
-            + order.getCustomer().getName()
-            + " ("
-            + order.getCustomer().getCity()
-            + ")</p>";
-    html = html + "<table>";
-    for (int i = 0; i < order.getLines().size(); i++) {
-      OrderLine line = order.getLines().get(i);
-      html =
-          html
-              + "<tr><td>"
-              + line.getBook().getTitel()
-              + "</td><td>"
-              + line.getQuantity()
-              + "</td><td>"
-              + line.getLineTotal()
-              + "</td></tr>";
-    }
-    html = html + "</table>";
-    html = html + "<p>Total: " + order.getTotal() + "</p>";
-    html = html + "</body></html>";
-    return html;
-  }
-
   public String printOrderSummary(String orderId) {
     Order order = orderDao.findById(orderId);
     String text = "";
@@ -397,14 +348,6 @@ public class OrderService {
     text = text + "shipping     : " + Utils.formatMoney(order.getShippingCost()) + "\n";
     text = text + "total        : " + Utils.formatMoney(order.getTotal());
     return text;
-  }
-
-  public List<Order> getOrdersOfUser(String userId) {
-    return orderDao.findByCustomerId(userId);
-  }
-
-  public List<Order> getAllOrders() {
-    return orderDao.findAll();
   }
 
   public Order getOrder(String orderId) {

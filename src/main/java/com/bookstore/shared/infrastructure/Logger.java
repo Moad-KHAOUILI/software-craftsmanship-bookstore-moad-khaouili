@@ -17,12 +17,6 @@ public class Logger {
     System.out.println("[LOG] " + message);
   }
 
-  public void debug(String message) {
-    if (DEBUG) {
-      System.out.println("[DEBUG] " + message);
-    }
-  }
-
   public void error(String message) {
     System.out.println("[ERROR] " + message);
   }

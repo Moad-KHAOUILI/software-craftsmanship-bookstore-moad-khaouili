@@ -58,17 +58,6 @@ public class CartService {
     logger.log("added " + quantity + "x " + isbn + " to cart " + cart.id);
   }
 
-  public void removeFromCart(String userId, String isbn) {
-    Cart cart = getOrCreateCart(userId);
-    for (int i = 0; i < cart.items.size(); i++) {
-      if (cart.items.get(i).isbn.equals(isbn)) {
-        cart.items.remove(i);
-        cartDao.save(cart);
-        return;
-      }
-    }
-  }
-
   public double getCartTotal(String userId) {
     Cart cart = getOrCreateCart(userId);
     Customer customer = customerDao.findById(userId);

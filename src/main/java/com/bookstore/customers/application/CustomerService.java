@@ -49,35 +49,10 @@ public class CustomerService {
     return customer;
   }
 
-  public Customer getUser(String id) {
-    return customerDao.findById(id);
-  }
-
-  public List<Customer> getAllUsers() {
-    return customerDao.findAll();
-  }
-
-  public boolean isGold(Customer customer) {
-    return customer.getType().equals("GOLD");
-  }
-
   public void addLoyaltyPoints(Customer customer, double orderTotal) {
     int points = (int) (orderTotal / 10);
     customer.setLoyaltyPoints(customer.getLoyaltyPoints() + points);
     customerDao.save(customer);
-  }
-
-  public String getFullAddress(Customer customer) {
-    return customer.getStreet()
-        + " "
-        + customer.getHouseNumber()
-        + ", "
-        + customer.getZipCode()
-        + " "
-        + customer.getCity()
-        + " ("
-        + customer.getCountry()
-        + ")";
   }
 
   public double getLifetimeValue(String customerId) {

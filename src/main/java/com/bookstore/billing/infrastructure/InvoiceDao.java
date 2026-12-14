@@ -2,7 +2,6 @@ package com.bookstore.billing.infrastructure;
 
 import com.bookstore.billing.domain.Invoice;
 import com.bookstore.shared.infrastructure.Database;
-import java.util.ArrayList;
 import java.util.List;
 
 public class InvoiceDao {
@@ -26,15 +25,6 @@ public class InvoiceDao {
       }
     }
     return null;
-  }
-
-  public List<Invoice> findAll() {
-    List<Invoice> result = new ArrayList<Invoice>();
-    List<Object> rows = db.findAll("invoices");
-    for (int i = 0; i < rows.size(); i++) {
-      result.add((Invoice) rows.get(i));
-    }
-    return result;
   }
 
   private static int sequence = 0;

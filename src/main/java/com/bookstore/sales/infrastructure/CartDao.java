@@ -2,7 +2,6 @@ package com.bookstore.sales.infrastructure;
 
 import com.bookstore.sales.domain.Cart;
 import com.bookstore.shared.infrastructure.Database;
-import java.util.ArrayList;
 import java.util.List;
 
 public class CartDao {
@@ -22,19 +21,6 @@ public class CartDao {
       }
     }
     return null;
-  }
-
-  public List<Cart> findAll() {
-    List<Cart> result = new ArrayList<Cart>();
-    List<Object> rows = db.findAll("carts");
-    for (int i = 0; i < rows.size(); i++) {
-      result.add((Cart) rows.get(i));
-    }
-    return result;
-  }
-
-  public void delete(String cartId) {
-    db.delete("carts", cartId);
   }
 
   private static int sequence = 0;

@@ -54,16 +54,6 @@ public class Database {
     return new ArrayList<Object>(tables.get(table).values());
   }
 
-  public void delete(String table, String id) {
-    queryCount++;
-    execute("DELETE FROM " + table + " WHERE id = '" + id + "'");
-    tables.get(table).remove(id);
-  }
-
-  public int count(String table) {
-    return tables.get(table).size();
-  }
-
   public void execute(String sql) {
     if (com.bookstore.shared.infrastructure.Logger.DEBUG) {
       System.out.println("[SQL] " + sql);

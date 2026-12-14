@@ -85,11 +85,6 @@ public class Book {
     this.weightGrams = weightGrams;
   }
 
-  // price including belgian vat
-  public double getPriceWithVat() {
-    return getPrice() * 1.21;
-  }
-
   public String toString() {
     return isbn + " " + titel;
   }

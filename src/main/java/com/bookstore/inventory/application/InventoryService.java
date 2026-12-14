@@ -57,14 +57,6 @@ public class InventoryService {
     bookDao.save(book);
   }
 
-  public boolean isLowStock(String isbn) {
-    StockItem item = stockDao.findByIsbn(isbn);
-    if (item == null) {
-      return true;
-    }
-    return item.getAantal() < 5;
-  }
-
   public void printStockReport() {
     System.out.println("STOCK REPORT");
     System.out.println(
