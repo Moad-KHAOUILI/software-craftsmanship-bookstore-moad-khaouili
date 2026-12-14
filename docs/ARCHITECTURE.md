@@ -10,23 +10,26 @@ the code they describe and GitHub draws them.
 ## 1. System context (C4 level 1)
 
 ```mermaid
-C4Context
-  title System context of the bookstore
+flowchart TB
+  customer["<b>Customer</b><br/>[Person]<br/>Buys books, or waits<br/>for a sold-out book"]
+  staff["<b>Shop staff</b><br/>[Person]<br/>Adds books, restocks,<br/>reads the reports"]
+  bookstore["<b>Bookstore</b><br/>[Software system]<br/>Catalog, carts, orders, invoices,<br/>shipments, stock, waiting lists"]
+  payment["<b>Payment provider</b><br/>[External system]<br/>Charges cards and PayPal, refunds<br/>Legacy API v1.3"]
+  mail["<b>Mail server</b><br/>[External system]<br/>Delivers e-mails<br/>In this version: the console"]
+  carriers["<b>Carriers</b><br/>[External system]<br/>bpost, PostNL, DHL<br/>deliver the parcels"]
 
-  Person(customer, "Customer", "Buys books, or waits for a sold-out book")
-  Person(staff, "Shop staff", "Adds books, restocks, reads the reports")
+  customer -- "orders books,<br/>joins waiting lists" --> bookstore
+  staff -- "manages catalog and stock,<br/>reads reports" --> bookstore
+  bookstore -- "charges and refunds" --> payment
+  bookstore -- "sends confirmations<br/>and reservations" --> mail
+  bookstore -- "prints labels with<br/>a tracking code for" --> carriers
 
-  System(bookstore, "Bookstore", "Catalog, carts, orders, invoices, shipments, stock, waiting lists")
-
-  System_Ext(payment, "Payment provider", "Charges cards and PayPal, refunds. Legacy API v1.3")
-  System_Ext(mail, "Mail server", "Delivers e-mails. In this version: the console")
-  System_Ext(carriers, "Carriers", "bpost, PostNL, DHL: deliver the parcels")
-
-  Rel(customer, bookstore, "orders books, joins waiting lists")
-  Rel(staff, bookstore, "manages catalog and stock, reads reports")
-  Rel(bookstore, payment, "charges and refunds")
-  Rel(bookstore, mail, "sends confirmations and reservations")
-  Rel(bookstore, carriers, "prints labels with a tracking code for")
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+  classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+  class customer,staff person
+  class bookstore system
+  class payment,mail,carriers external
 ```
 
 ## 2. Containers (C4 level 2)
@@ -36,19 +39,24 @@ repositories are interfaces, so a database can replace them without changing the
 ([ADR 0007](adr/0007-in-memory-repositories.md)).
 
 ```mermaid
-C4Container
-  title Containers of the bookstore
+flowchart TB
+  customer["<b>Customer</b><br/>[Person]"]
+  subgraph boundary["Bookstore [software system]"]
+    app["<b>Bookstore application</b><br/>[Container: Java 17]<br/>Bounded contexts wired by<br/>an in-process event bus"]
+    memory[("<b>In-memory repositories</b><br/>[Container: Java collections]<br/>One repository per aggregate")]
+  end
+  payment["<b>Payment provider</b><br/>[External system]<br/>LegacyPaymentGatewayClient"]
 
-  Person(customer, "Customer")
-  System_Boundary(b, "Bookstore") {
-    Container(app, "Bookstore application", "Java 17", "Bounded contexts wired by an in-process event bus")
-    ContainerDb(memory, "In-memory repositories", "Java collections", "One repository per aggregate")
-  }
-  System_Ext(payment, "Payment provider", "LegacyPaymentGatewayClient")
+  customer -- "uses" --> app
+  app -- "saves and loads aggregates" --> memory
+  app -- "charges and refunds<br/>(Java calls through an adapter)" --> payment
 
-  Rel(customer, app, "uses")
-  Rel(app, memory, "saves and loads aggregates")
-  Rel(app, payment, "charges and refunds", "Java calls through an adapter")
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+  classDef external fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+  class customer person
+  class app,memory system
+  class payment external
 ```
 
 ## 3. Components: the bounded contexts (C4 level 3)
@@ -58,44 +66,37 @@ interfaces), `application` (use cases and ports) and `infrastructure` (repositor
 `Bookstore`, the composition root, is the only class that knows them all.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph core["Core domain"]
-    sales["sales<br/>Cart, Order, OrderPricing"]
+    sales["<b>sales</b><br/>Cart, Order,<br/>OrderPricing"]
   end
   subgraph supporting["Supporting subdomains"]
-    catalog["catalog<br/>Book, PriceRule"]
-    inventory["inventory<br/>StockItem"]
-    customers["customers<br/>Customer"]
-    shipping["shipping<br/>Shipment, Carrier"]
-    waitlist["waitlist<br/>WaitingList, Reservation"]
-    reporting["reporting<br/>OrderReport"]
+    catalog["<b>catalog</b><br/>Book, PriceRule"]
+    customers["<b>customers</b><br/>Customer"]
+    inventory["<b>inventory</b><br/>StockItem"]
+    shipping["<b>shipping</b><br/>Shipment, Carrier"]
+    waitlist["<b>waitlist</b><br/>WaitingList,<br/>Reservation"]
+    reporting["<b>reporting</b><br/>OrderReport"]
   end
   subgraph generic["Generic subdomains"]
-    billing["billing<br/>Invoice, PaymentProvider"]
-    notification["notification<br/>e-mails"]
+    billing["<b>billing</b><br/>Invoice"]
+    notification["<b>notification</b><br/>e-mails"]
   end
-  payment[("payment provider<br/>(external)")]
+  payment[("<b>payment provider</b><br/>(external)")]
 
-  sales -- "asks: price, stock, customer" --> catalog
-  sales --> inventory
-  sales --> customers
-  sales -. "OrderPlaced / Shipped / Delivered / Cancelled" .-> inventory
-  sales -. OrderPlaced, OrderCancelled .-> billing
-  sales -. OrderPlaced, OrderShipped, OrderDelivered .-> shipping
-  sales -. OrderPlaced .-> customers
-  sales -. OrderPlaced, OrderCancelled .-> notification
-  billing -. InvoicePaid .-> sales
-  catalog -. BookAddedToCatalog .-> inventory
-  inventory -. StockReplenished .-> waitlist
-  sales -. OrderCancelled .-> waitlist
-  waitlist -. CopyReserved, ReservationExpired .-> notification
-  waitlist -- "ports + adapters" --> inventory
-  billing -- "ACL: LegacyPaymentGatewayAdapter" --> payment
-  reporting --> sales
-  reporting --> inventory
+  sales -- "prices, buyer details, stock" --> catalog & customers & inventory
+  sales -. "order events" .-> inventory & shipping & billing & notification & customers & waitlist
+  billing -. "InvoicePaid" .-> sales
+  catalog -. "BookAddedToCatalog" .-> inventory
+  inventory -. "StockReplenished" .-> waitlist
+  waitlist -. "CopyReserved,<br/>ReservationExpired" .-> notification
+  waitlist -- "ports and adapters" --> inventory
+  reporting -- "reads" --> sales & inventory
+  billing -- "anti-corruption layer" --> payment
 ```
 
-Solid arrows are direct calls (a query or a port), dotted arrows are domain events. The events
+Solid arrows are direct calls (a query or a port), dotted arrows are domain events; which order
+event reaches which context is in the table of section 5. The events
 are published on a synchronous in-process bus ([ADR 0006](adr/0006-domain-events-on-a-synchronous-bus.md));
 the order of the subscriptions in `Bookstore` is the order of the reactions.
 
