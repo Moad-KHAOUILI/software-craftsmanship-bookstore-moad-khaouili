@@ -1,22 +1,22 @@
 package com.bookstore;
 
-import com.bookstore.models.Book;
-import com.bookstore.models.Customer;
-import com.bookstore.models.DiscountedBook;
-import com.bookstore.models.Invoice;
-import com.bookstore.models.Order;
-import com.bookstore.models.SeasonalDiscountedBook;
-import com.bookstore.models.Shipment;
-import com.bookstore.services.BillingService;
-import com.bookstore.services.CartService;
-import com.bookstore.services.CatalogService;
-import com.bookstore.services.CustomerService;
-import com.bookstore.services.InventoryService;
-import com.bookstore.services.OrderService;
-import com.bookstore.services.ReportService;
-import com.bookstore.services.ShippingService;
-import com.bookstore.util.Logger;
-import com.bookstore.util.Utils;
+import com.bookstore.billing.application.BillingService;
+import com.bookstore.billing.domain.Invoice;
+import com.bookstore.catalog.application.CatalogService;
+import com.bookstore.catalog.domain.Book;
+import com.bookstore.catalog.domain.DiscountedBook;
+import com.bookstore.catalog.domain.SeasonalDiscountedBook;
+import com.bookstore.customers.application.CustomerService;
+import com.bookstore.customers.domain.Customer;
+import com.bookstore.inventory.application.InventoryService;
+import com.bookstore.reporting.application.ReportService;
+import com.bookstore.sales.application.CartService;
+import com.bookstore.sales.application.OrderService;
+import com.bookstore.sales.domain.Order;
+import com.bookstore.shared.infrastructure.Logger;
+import com.bookstore.shared.infrastructure.Utils;
+import com.bookstore.shipping.application.ShippingService;
+import com.bookstore.shipping.domain.Shipment;
 
 public class Main {
 

@@ -1,12 +1,12 @@
 package com.bookstore;
 
-import com.bookstore.models.Book;
-import com.bookstore.models.Customer;
-import com.bookstore.models.Order;
-import com.bookstore.services.CartService;
-import com.bookstore.services.CatalogService;
-import com.bookstore.services.CustomerService;
-import com.bookstore.services.OrderService;
+import com.bookstore.catalog.application.CatalogService;
+import com.bookstore.catalog.domain.Book;
+import com.bookstore.customers.application.CustomerService;
+import com.bookstore.customers.domain.Customer;
+import com.bookstore.sales.application.CartService;
+import com.bookstore.sales.application.OrderService;
+import com.bookstore.sales.domain.Order;
 
 /** Run this before a release to check that the order flow still works. */
 public class ManualSmokeTest {
