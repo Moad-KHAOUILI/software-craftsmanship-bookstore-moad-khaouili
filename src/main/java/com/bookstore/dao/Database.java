@@ -8,10 +8,6 @@ import java.util.Map;
 
 public class Database {
 
-  public static final String DB_URL = "jdbc:mysql://prod-db-01.bookstore.internal:3306/bookstore";
-  public static final String DB_USER = "root";
-  public static final String DB_PASSWORD = "root123"; // TODO move to a config file
-
   public static int queryCount = 0;
 
   private static Database instance;
@@ -37,10 +33,6 @@ public class Database {
       instance = new Database();
     }
     return instance;
-  }
-
-  public String getConnection() {
-    return "connected to " + DB_URL + " as " + DB_USER + "/" + DB_PASSWORD;
   }
 
   // saves a row in a table

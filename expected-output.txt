@@ -4,7 +4,6 @@ should not change. The date on the ORDER REPORT line changes every day, the rest
 of the output is identical on every run.
 
 === THE BOOKSTORE ===
-connected to jdbc:mysql://prod-db-01.bookstore.internal:3306/bookstore as root/root123
 
 [LOG] added article 978-0132350884 to the catalog
 [LOG] added article 978-0321125215 to the catalog

@@ -35,7 +35,6 @@ public class Main {
     ReportService reportService = new ReportService();
 
     System.out.println("=== THE BOOKSTORE ===");
-    System.out.println(Database.getInstance().getConnection());
     System.out.println();
 
     // seed the catalog
