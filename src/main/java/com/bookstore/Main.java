@@ -6,6 +6,7 @@ import com.bookstore.catalog.domain.PercentageDiscount;
 import com.bookstore.catalog.domain.PriceRule;
 import com.bookstore.catalog.domain.Season;
 import com.bookstore.catalog.domain.SeasonalDiscount;
+import com.bookstore.customers.application.Registration;
 import com.bookstore.customers.domain.Customer;
 import com.bookstore.sales.application.PlaceOrderCommand;
 import com.bookstore.sales.domain.Order;
@@ -41,24 +42,27 @@ public class Main {
     Customer ann =
         shop.customers()
             .register(
-                "Ann Peeters",
-                "ann@example.com",
-                new Address("Kerkstraat", "12", "2000", "Antwerpen", new Country("BE")),
-                CustomerType.GOLD);
+                new Registration(
+                    "Ann Peeters",
+                    "ann@example.com",
+                    new Address("Kerkstraat", "12", "2000", "Antwerpen", new Country("BE")),
+                    CustomerType.GOLD));
     Customer luc =
         shop.customers()
             .register(
-                "Luc Martin",
-                "luc@example.fr",
-                new Address("Rue du Pont", "8", "75001", "Paris", new Country("FR")),
-                CustomerType.NORMAL);
+                new Registration(
+                    "Luc Martin",
+                    "luc@example.fr",
+                    new Address("Rue du Pont", "8", "75001", "Paris", new Country("FR")),
+                    CustomerType.NORMAL));
     Customer sam =
         shop.customers()
             .register(
-                "Sam De Wit",
-                "sam@student.example.com",
-                new Address("Langestraat", "44", "9000", "Gent", new Country("BE")),
-                CustomerType.STUDENT);
+                new Registration(
+                    "Sam De Wit",
+                    "sam@student.example.com",
+                    new Address("Langestraat", "44", "9000", "Gent", new Country("BE")),
+                    CustomerType.STUDENT));
 
     System.out.println();
     System.out.println("--- SCENARIO 1: gold client, standard shipping, card payment ---");

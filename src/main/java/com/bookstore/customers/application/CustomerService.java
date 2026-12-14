@@ -3,9 +3,7 @@ package com.bookstore.customers.application;
 import com.bookstore.customers.domain.Customer;
 import com.bookstore.customers.domain.CustomerRepository;
 import com.bookstore.shared.application.Logger;
-import com.bookstore.shared.domain.Address;
 import com.bookstore.shared.domain.CustomerId;
-import com.bookstore.shared.domain.CustomerType;
 import com.bookstore.shared.domain.DomainException;
 import com.bookstore.shared.domain.EmailAddress;
 import com.bookstore.shared.domain.Money;
@@ -34,7 +32,9 @@ public class CustomerService {
    * @return the new customer, with a fresh id
    * @throws DomainException if the name is blank, the e-mail address is invalid or already used
    */
-  public Customer register(String name, String email, Address address, CustomerType type) {
+  public Customer register(Registration registration) {
+    String name = registration.name();
+    String email = registration.email();
     if (name == null || name.isBlank()) {
       throw new DomainException("name is required");
     }
@@ -42,7 +42,9 @@ public class CustomerService {
     if (customers.findByEmail(emailAddress).isPresent()) {
       throw new DomainException("email already used");
     }
-    Customer customer = new Customer(customers.nextId(), name, emailAddress, address, type);
+    Customer customer =
+        new Customer(
+            customers.nextId(), name, emailAddress, registration.address(), registration.type());
     customers.save(customer);
     logger.log("registered client " + customer.id() + " (" + email + ")");
     return customer;
