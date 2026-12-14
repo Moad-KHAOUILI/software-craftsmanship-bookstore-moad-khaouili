@@ -51,7 +51,7 @@ public class StockItem extends AggregateRoot {
   }
 
   /**
-   * Adds copies delivered by a supplier.
+   * Adds copies delivered by a supplier and raises StockReplenished.
    *
    * @param quantity the number of copies delivered
    * @throws DomainException if the quantity is not positive
@@ -61,6 +61,7 @@ public class StockItem extends AggregateRoot {
       throw new DomainException("quantity must be positive");
     }
     onHand += quantity;
+    raise(new StockReplenished(isbn, quantity));
   }
 
   /** Returns the copies that can still be sold: on hand minus reserved. */

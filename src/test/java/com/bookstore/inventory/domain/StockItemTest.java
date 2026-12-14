@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.bookstore.shared.domain.DomainException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class StockItemTest {
@@ -53,6 +54,13 @@ class StockItemTest {
     stock.restock(5);
 
     assertEquals(25, stock.onHand());
+  }
+
+  @Test
+  void aDeliveryRaisesStockReplenished() {
+    stock.restock(5);
+
+    assertEquals(List.of(new StockReplenished(CLEAN_CODE, 5)), stock.pullEvents());
   }
 
   @Test
