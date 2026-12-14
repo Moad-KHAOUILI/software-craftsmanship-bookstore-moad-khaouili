@@ -1,8 +1,10 @@
 package com.bookstore.shipping.application;
 
 import com.bookstore.sales.domain.Order;
+import com.bookstore.shared.domain.Country;
 import com.bookstore.shared.infrastructure.Logger;
 import com.bookstore.shared.infrastructure.Utils;
+import com.bookstore.shipping.domain.Carrier;
 import com.bookstore.shipping.domain.Shipment;
 import com.bookstore.shipping.infrastructure.ShipmentDao;
 
@@ -30,25 +32,11 @@ public class ShippingService {
     }
     shipment.setTotalWeightGrams(weight);
 
-    String carrier;
-    if (order.getCustomer().getCountry().equals("BE")) {
-      if (order.isPriority()) {
-        carrier = "BPOST_EXPRESS";
-      } else {
-        carrier = "BPOST";
-      }
-    } else if (order.getCustomer().getCountry().equals("NL")) {
-      carrier = "POSTNL";
-    } else if (order.getCustomer().getCountry().equals("FR")
-        || order.getCustomer().getCountry().equals("DE")
-        || order.getCustomer().getCountry().equals("LU")) {
-      carrier = "DHL";
-    } else {
-      carrier = "UPS";
-    }
-    shipment.setCarrier(carrier);
+    Carrier carrier =
+        Carrier.forDestination(new Country(order.getCustomer().getCountry()), order.isPriority());
+    shipment.setCarrier(carrier.name());
     shipment.setTrackingCode(
-        carrier.substring(0, 2) + shipment.getId().replace("SHIP-", "") + order.getId());
+        carrier.trackingPrefix() + shipment.getId().replace("SHIP-", "") + order.getId());
     shipment.setStatus("CREATED");
     shipment.setCost(order.getShippingCost());
     shipmentDao.save(shipment);
