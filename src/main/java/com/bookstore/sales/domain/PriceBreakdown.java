@@ -4,7 +4,7 @@ import com.bookstore.shared.domain.Money;
 
 /**
  * The price of an order, split the way the order summary and the invoice show it. The amounts are
- * exact; round them to cents when they are stored on the order.
+ * exact; the order rounds them to cents when it stores them.
  *
  * @param subTotal the sum of the order lines, before discount
  * @param discount the discount on the subtotal

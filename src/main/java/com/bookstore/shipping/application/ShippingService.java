@@ -1,92 +1,105 @@
 package com.bookstore.shipping.application;
 
-import com.bookstore.sales.domain.Order;
-import com.bookstore.shared.domain.Country;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
-import com.bookstore.shipping.domain.Carrier;
+import com.bookstore.sales.domain.OrderPlaced;
+import com.bookstore.shared.application.Logger;
+import com.bookstore.shared.application.Text;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.OrderId;
 import com.bookstore.shipping.domain.Shipment;
-import com.bookstore.shipping.infrastructure.ShipmentDao;
+import com.bookstore.shipping.domain.ShipmentRepository;
+import java.util.Optional;
 
+/** Use cases of Shipping: creating parcels, following them and printing their labels. */
 public class ShippingService {
 
-  private ShipmentDao shipmentDao = new ShipmentDao();
-  private Logger logger = Logger.getInstance();
+  private static final String LABEL_BORDER = "+----------------------------------+";
+  private static final int LABEL_WIDTH = 33;
 
-  public Shipment createShipment(Order order) {
-    Shipment shipment = new Shipment();
-    shipment.setId(shipmentDao.nextId());
-    shipment.setOrderId(order.getId());
-    shipment.setStreet(order.getCustomer().getStreet());
-    shipment.setHouseNumber(order.getCustomer().getHouseNumber());
-    shipment.setZipCode(order.getCustomer().getZipCode());
-    shipment.setCity(order.getCustomer().getCity());
-    shipment.setCountry(order.getCustomer().getCountry());
+  private final ShipmentRepository shipments;
+  private final Logger logger;
 
-    int weight = 0;
-    for (int i = 0; i < order.getLines().size(); i++) {
-      weight =
-          weight
-              + (order.getLines().get(i).getBook().getWeightGrams()
-                  * order.getLines().get(i).getQuantity());
-    }
-    shipment.setTotalWeightGrams(weight);
-
-    Carrier carrier =
-        Carrier.forDestination(new Country(order.getCustomer().getCountry()), order.isPriority());
-    shipment.setCarrier(carrier.name());
-    shipment.setTrackingCode(
-        carrier.trackingPrefix() + shipment.getId().replace("SHIP-", "") + order.getId());
-    shipment.setStatus("CREATED");
-    shipment.setCost(order.getShippingCost());
-    shipmentDao.save(shipment);
-
-    order.setTrackingCode(shipment.getTrackingCode());
-    logger.log(
-        "shipment "
-            + shipment.getId()
-            + " created with "
-            + carrier
-            + " for order "
-            + order.getId());
-    return shipment;
+  /**
+   * Creates the service.
+   *
+   * @param shipments where the shipments are kept
+   * @param logger the operations log
+   */
+  public ShippingService(ShipmentRepository shipments, Logger logger) {
+    this.shipments = shipments;
+    this.logger = logger;
   }
 
-  public void markAsShipped(String orderId) {
-    Shipment shipment = shipmentDao.findByOrderId(orderId);
-    if (shipment == null) {
+  /** Reacts to OrderPlaced: creates the shipment, unless the customer picks the order up. */
+  public void createShipmentFor(OrderPlaced order) {
+    if (!order.needsShipment()) {
+      return;
+    }
+    Shipment shipment =
+        new Shipment(
+            shipments.nextId(),
+            order.orderId(),
+            order.deliveryAddress(),
+            order.priority(),
+            order.shippingCost(),
+            order.weightGrams());
+    shipments.save(shipment);
+    logger.log(
+        "shipment "
+            + shipment.id()
+            + " created with "
+            + shipment.carrier()
+            + " for order "
+            + order.orderId());
+  }
+
+  /** Reacts to OrderShipped: records that the parcel was handed to the carrier. */
+  public void handOverToCarrier(OrderId orderId) {
+    Optional<Shipment> shipment = shipments.findByOrderId(orderId);
+    if (shipment.isEmpty()) {
       logger.error("no shipment for order " + orderId);
       return;
     }
-    shipment.setStatus("SHIPPED");
-    shipmentDao.save(shipment);
-    logger.log("shipment " + shipment.getId() + " handed over to " + shipment.getCarrier());
+    shipment.get().markShipped();
+    shipments.save(shipment.get());
+    logger.log("shipment " + shipment.get().id() + " handed over to " + shipment.get().carrier());
   }
 
-  public void markAsDelivered(String orderId) {
-    Shipment shipment = shipmentDao.findByOrderId(orderId);
-    shipment.setStatus("DELIVERED");
-    shipmentDao.save(shipment);
+  /** Reacts to OrderDelivered: records that the parcel reached the customer. */
+  public void markDelivered(OrderId orderId) {
+    shipments
+        .findByOrderId(orderId)
+        .ifPresent(
+            shipment -> {
+              shipment.markDelivered();
+              shipments.save(shipment);
+            });
   }
 
-  public String printLabel(String orderId) {
-    Shipment shipment = shipmentDao.findByOrderId(orderId);
-    String label = "";
-    label = label + "+----------------------------------+\n";
-    label = label + "| " + Utils.pad(shipment.getCarrier(), 33) + "|\n";
-    label =
-        label
-            + "| "
-            + Utils.pad(shipment.getStreet() + " " + shipment.getHouseNumber(), 33)
-            + "|\n";
-    label = label + "| " + Utils.pad(shipment.getZipCode() + " " + shipment.getCity(), 33) + "|\n";
-    label = label + "| " + Utils.pad(shipment.getCountry(), 33) + "|\n";
-    label = label + "| " + Utils.pad("track: " + shipment.getTrackingCode(), 33) + "|\n";
-    label = label + "+----------------------------------+";
-    return label;
+  /** Finds the shipment of an order. */
+  public Optional<Shipment> shipmentForOrder(OrderId orderId) {
+    return shipments.findByOrderId(orderId);
   }
 
-  public Shipment getShipmentForOrder(String orderId) {
-    return shipmentDao.findByOrderId(orderId);
+  /**
+   * Returns the label to stick on the parcel of an order.
+   *
+   * @throws DomainException if the order has no shipment
+   */
+  public String printLabel(OrderId orderId) {
+    Shipment shipment =
+        shipmentForOrder(orderId)
+            .orElseThrow(() -> new DomainException("no shipment for order " + orderId));
+    return LABEL_BORDER
+        + "\n"
+        + labelLine(shipment.carrier().name())
+        + labelLine(shipment.destination().streetLine())
+        + labelLine(shipment.destination().cityLine())
+        + labelLine(shipment.destination().country().code())
+        + labelLine("track: " + shipment.trackingCode())
+        + LABEL_BORDER;
+  }
+
+  private static String labelLine(String text) {
+    return "| " + Text.pad(text, LABEL_WIDTH) + "|\n";
   }
 }

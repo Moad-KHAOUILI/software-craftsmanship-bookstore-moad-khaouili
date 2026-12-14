@@ -1,232 +1,267 @@
 package com.bookstore;
 
-import com.bookstore.billing.application.BillingService;
 import com.bookstore.billing.domain.Invoice;
-import com.bookstore.catalog.application.CatalogService;
 import com.bookstore.catalog.domain.Book;
-import com.bookstore.catalog.domain.DiscountedBook;
-import com.bookstore.catalog.domain.SeasonalDiscountedBook;
-import com.bookstore.customers.application.CustomerService;
+import com.bookstore.catalog.domain.PercentageDiscount;
+import com.bookstore.catalog.domain.PriceRule;
+import com.bookstore.catalog.domain.Season;
+import com.bookstore.catalog.domain.SeasonalDiscount;
 import com.bookstore.customers.domain.Customer;
-import com.bookstore.inventory.application.InventoryService;
-import com.bookstore.reporting.application.ReportService;
-import com.bookstore.sales.application.CartService;
-import com.bookstore.sales.application.OrderService;
 import com.bookstore.sales.domain.Order;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
-import com.bookstore.shipping.application.ShippingService;
+import com.bookstore.shared.application.Text;
+import com.bookstore.shared.domain.Address;
+import com.bookstore.shared.domain.Country;
+import com.bookstore.shared.domain.CustomerType;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.Isbn;
+import com.bookstore.shared.domain.Money;
+import com.bookstore.shared.domain.OrderId;
 import com.bookstore.shipping.domain.Shipment;
+import java.util.List;
+import java.util.Optional;
 
+/**
+ * Runs seven scenarios through the whole order flow and prints what happens. Its output is the
+ * golden master in expected-output.txt.
+ */
 public class Main {
 
+  private static final Isbn CLEAN_CODE = new Isbn("978-0132350884");
+  private static final Isbn DESIGN_PATTERNS = new Isbn("978-0201633610");
+
   public static void main(String[] args) {
-
-    Logger.DEBUG = false;
-
-    CatalogService catalogService = new CatalogService();
-    CustomerService customerService = new CustomerService();
-    InventoryService inventoryService = new InventoryService();
-    CartService cartService = new CartService();
-    OrderService orderService = new OrderService();
-    BillingService billingService = new BillingService();
-    ShippingService shippingService = new ShippingService();
-    ReportService reportService = new ReportService();
+    Bookstore shop = new Bookstore();
 
     System.out.println("=== THE BOOKSTORE ===");
     System.out.println();
 
-    // seed the catalog
-    catalogService.addBook(
-        new Book("978-0132350884", "Clean Code", "Robert C. Martin", "TECH", 42.50, 20, 700));
-    catalogService.addBook(
-        new Book("978-0321125215", "Domain-Driven Design", "Eric Evans", "TECH", 54.99, 20, 950));
-    catalogService.addBook(
-        new DiscountedBook(
-            "978-0201633610", "Design Patterns", "Erich Gamma", "TECH", 49.99, 20, 800, 15.0));
-    catalogService.addBook(
-        new SeasonalDiscountedBook(
-            "978-0134757599",
-            "Refactoring",
-            "Martin Fowler",
-            "TECH",
-            47.95,
-            20,
-            880,
-            10.0,
-            "SUMMER"));
-    catalogService.addBook(
-        new Book(
-            "978-0596007126",
-            "Head First Design Patterns",
-            "Eric Freeman",
-            "TECH",
-            39.99,
-            20,
-            1400));
-    catalogService.addBook(
-        new Book(
-            "978-0135957059", "The Pragmatic Programmer", "Andrew Hunt", "TECH", 24.95, 20, 450));
-
-    // seed the clients
+    seedCatalog(shop);
     Customer ann =
-        customerService.register(
-            "Ann Peeters",
-            "ann@example.com",
-            "Kerkstraat",
-            "12",
-            "2000",
-            "Antwerpen",
-            "BE",
-            "GOLD");
+        shop.customers()
+            .register(
+                "Ann Peeters",
+                "ann@example.com",
+                new Address("Kerkstraat", "12", "2000", "Antwerpen", new Country("BE")),
+                CustomerType.GOLD);
     Customer luc =
-        customerService.register(
-            "Luc Martin", "luc@example.fr", "Rue du Pont", "8", "75001", "Paris", "FR", "NORMAL");
+        shop.customers()
+            .register(
+                "Luc Martin",
+                "luc@example.fr",
+                new Address("Rue du Pont", "8", "75001", "Paris", new Country("FR")),
+                CustomerType.NORMAL);
     Customer sam =
-        customerService.register(
-            "Sam De Wit",
-            "sam@student.example.com",
-            "Langestraat",
-            "44",
-            "9000",
-            "Gent",
-            "BE",
-            "STUDENT");
+        shop.customers()
+            .register(
+                "Sam De Wit",
+                "sam@student.example.com",
+                new Address("Langestraat", "44", "9000", "Gent", new Country("BE")),
+                CustomerType.STUDENT);
 
     System.out.println();
     System.out.println("--- SCENARIO 1: gold client, standard shipping, card payment ---");
-    cartService.addToCart(ann.getId(), "978-0132350884", 1);
-    cartService.addToCart(ann.getId(), "978-0135957059", 1);
+    shop.carts().addToCart(ann.id(), "978-0132350884", 1);
+    shop.carts().addToCart(ann.id(), "978-0135957059", 1);
     System.out.println(
         "cart contains "
-            + cartService.getItemCount(ann.getId())
+            + shop.carts().itemCount(ann.id())
             + " items, cart total before discount and shipping is "
-            + Utils.formatMoney(cartService.getCartTotal(ann.getId())));
+            + shop.carts().cartTotal(ann.id()).formatted());
     Order order1 =
-        orderService.placeOrder(
-            ann.getId(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+        shop.orders()
+            .placeOrder(ann.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
     System.out.println();
-    System.out.println(orderService.printOrderSummary(order1.getId()));
+    System.out.println(shop.orders().printOrderSummary(order1.id()));
     System.out.println();
-    System.out.println(billingService.printInvoice(order1.getId()));
+    System.out.println(shop.billing().printInvoice(order1.id()));
     System.out.println();
-    Shipment shipment1 = shippingService.getShipmentForOrder(order1.getId());
-    System.out.println(shippingService.printLabel(order1.getId()));
-    System.out.println(
-        "shipping cost on the order    : " + Utils.formatMoney(order1.getShippingCost()));
-    System.out.println("shipping cost on the shipment : " + Utils.formatMoney(shipment1.getCost()));
+    Shipment shipment1 = shop.shipping().shipmentForOrder(order1.id()).orElseThrow();
+    System.out.println(shop.shipping().printLabel(order1.id()));
+    System.out.println("shipping cost on the order    : " + order1.shippingCost().formatted());
+    System.out.println("shipping cost on the shipment : " + shipment1.cost().formatted());
 
     System.out.println();
     System.out.println("--- SCENARIO 2: order lifecycle ---");
-    orderService.advanceStatus(order1.getId(), "S1");
-    orderService.advanceStatus(order1.getId(), "DONE");
-    orderService.advanceStatus(order1.getId(), "P");
+    advance(shop, order1.id(), "S1");
+    advance(shop, order1.id(), "DONE");
+    advance(shop, order1.id(), "P");
 
     System.out.println();
     System.out.println("--- SCENARIO 3: french client, express, gift wrap, priority, coupon ---");
-    cartService.addToCart(luc.getId(), "978-0201633610", 1);
-    cartService.addToCart(luc.getId(), "978-0596007126", 2);
-    cartService.addToCart(luc.getId(), "978-0321125215", 1);
+    shop.carts().addToCart(luc.id(), "978-0201633610", 1);
+    shop.carts().addToCart(luc.id(), "978-0596007126", 2);
+    shop.carts().addToCart(luc.id(), "978-0321125215", 1);
     Order order2 =
-        orderService.placeOrder(
-            luc.getId(), "PAYPAL", "EXPRESS", "4111111111111111", true, true, "WELCOME10");
+        shop.orders()
+            .placeOrder(luc.id(), "PAYPAL", "EXPRESS", "4111111111111111", true, true, "WELCOME10");
     System.out.println();
-    System.out.println(orderService.printOrderSummary(order2.getId()));
+    System.out.println(shop.orders().printOrderSummary(order2.id()));
 
     System.out.println();
     System.out.println("--- SCENARIO 4: student, bank transfer, invoice paid later ---");
-    cartService.addToCart(sam.getId(), "978-0134757599", 1);
+    shop.carts().addToCart(sam.id(), "978-0134757599", 1);
     Order order3 =
-        orderService.placeOrder(sam.getId(), "TRANSFER", "PICKUP", null, false, false, null);
+        shop.orders().placeOrder(sam.id(), "TRANSFER", "PICKUP", null, false, false, null);
     System.out.println();
-    System.out.println(orderService.printOrderSummary(order3.getId()));
-    Invoice invoice3 = billingService.getInvoiceForOrder(order3.getId());
-    System.out.println("invoice status before payment : " + invoice3.getStatus());
-    billingService.payInvoice(invoice3.getId(), "4111111111111111");
-    System.out.println("invoice status after payment  : " + invoice3.getStatus());
+    System.out.println(shop.orders().printOrderSummary(order3.id()));
+    Invoice invoice3 = shop.billing().invoiceForOrder(order3.id()).orElseThrow();
+    System.out.println("invoice status before payment : " + invoice3.status());
+    shop.billing().payInvoice(invoice3.id(), "4111111111111111");
+    System.out.println("invoice status after payment  : " + invoice3.status());
     System.out.println(
-        "order status after payment    : " + orderService.getOrder(order3.getId()).getStatus());
+        "order status after payment    : " + shop.orders().order(order3.id()).status().code());
 
     System.out.println();
     System.out.println("--- SCENARIO 5: cancelling an order ---");
-    cartService.addToCart(sam.getId(), "978-0132350884", 3);
+    shop.carts().addToCart(sam.id(), "978-0132350884", 3);
     Order order4 =
-        orderService.placeOrder(
-            sam.getId(), "CARD", "STANDARD", "4111111111111111", false, false, null);
-    orderService.cancelOrder(order4.getId());
-    System.out.println("order 4 status: " + orderService.getOrder(order4.getId()).getStatus());
+        shop.orders()
+            .placeOrder(sam.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+    shop.orders().cancelOrder(order4.id());
+    System.out.println("order 4 status: " + shop.orders().order(order4.id()).status().code());
 
     System.out.println();
     System.out.println("--- SCENARIO 6: things that go wrong ---");
     try {
-      orderService.placeOrder(
-          ann.getId(), "CARD", "STANDARD", "4111111111111111", false, false, null);
-    } catch (RuntimeException e) {
+      shop.orders()
+          .placeOrder(ann.id(), "CARD", "STANDARD", "4111111111111111", false, false, null);
+    } catch (DomainException e) {
       System.out.println("caught: " + e.getMessage());
     }
     try {
-      cartService.addToCart(ann.getId(), "978-0132350884", 1);
-      orderService.placeOrder(
-          ann.getId(), "BITCOIN", "STANDARD", "4111111111111111", false, false, null);
-    } catch (RuntimeException e) {
+      shop.carts().addToCart(ann.id(), "978-0132350884", 1);
+      shop.orders()
+          .placeOrder(ann.id(), "BITCOIN", "STANDARD", "4111111111111111", false, false, null);
+    } catch (DomainException e) {
       System.out.println("caught: " + e.getMessage());
     }
     try {
-      cartService.addToCart(ann.getId(), "978-9999999999", 1);
-    } catch (RuntimeException e) {
+      shop.carts().addToCart(ann.id(), "978-9999999999", 1);
+    } catch (DomainException e) {
       System.out.println("caught: " + e.getMessage());
     }
-    cartService.clearCart(ann.getId());
+    shop.carts().clearCart(ann.id());
 
     System.out.println();
     System.out.println("--- SCENARIO 7: catalog prices ---");
     System.out.println(
-        "Clean Code excl vat        : "
-            + Utils.formatMoney(catalogService.getBook("978-0132350884").getPrice()));
+        "Clean Code excl vat        : " + shop.catalog().book(CLEAN_CODE).price().formatted());
     System.out.println(
         "Clean Code incl vat for BE : "
-            + Utils.formatMoney(catalogService.getPriceWithVat("978-0132350884", "BE")));
+            + shop.catalog().priceWithVat(CLEAN_CODE, new Country("BE")).formatted());
     System.out.println(
         "Design Patterns excl vat   : "
-            + Utils.formatMoney(catalogService.getBook("978-0201633610").getPrice())
+            + shop.catalog().book(DESIGN_PATTERNS).price().formatted()
             + " (list price 49.99 EUR with a 15% discount)");
 
     System.out.println();
     System.out.println("--- CONSISTENCY CHECK ---");
-    String[] orderIds =
-        new String[] {order1.getId(), order2.getId(), order3.getId(), order4.getId()};
-    for (int i = 0; i < orderIds.length; i++) {
-      Order order = orderService.getOrder(orderIds[i]);
-      Invoice invoice = billingService.getInvoiceForOrder(orderIds[i]);
-      Shipment shipment = shippingService.getShipmentForOrder(orderIds[i]);
-      String shippingLine = "no shipment";
-      if (shipment != null) {
-        shippingLine =
-            Utils.formatMoney(order.getShippingCost())
-                + " on the order, "
-                + Utils.formatMoney(shipment.getCost())
-                + " on the shipment";
-      }
+    for (Order placed : List.of(order1, order2, order3, order4)) {
+      Order order = shop.orders().order(placed.id());
+      Invoice invoice = shop.billing().invoiceForOrder(order.id()).orElseThrow();
+      Optional<Shipment> shipment = shop.shipping().shipmentForOrder(order.id());
+      String shippingLine =
+          shipment
+              .map(
+                  s ->
+                      order.shippingCost().formatted()
+                          + " on the order, "
+                          + s.cost().formatted()
+                          + " on the shipment")
+              .orElse("no shipment");
       System.out.println(
-          Utils.pad(order.getId(), 8)
-              + Utils.pad("order " + Utils.formatMoney(order.getTotal()), 22)
-              + Utils.pad("invoice " + Utils.formatMoney(invoice.getAmountInclVat()), 24)
+          Text.pad(order.id().value(), 8)
+              + Text.pad("order " + order.total().formatted(), 22)
+              + Text.pad("invoice " + invoice.total().formatted(), 24)
               + shippingLine);
     }
 
     System.out.println();
     System.out.println("--- REPORTS ---");
-    System.out.println(reportService.generateTextOrderReport());
-    System.out.println(reportService.generateCsvOrderReport());
-    System.out.println(reportService.generateBestsellerReport());
-    inventoryService.printStockReport();
+    System.out.println(shop.reports().textOrderReport());
+    System.out.println(shop.reports().csvOrderReport());
+    System.out.println(shop.reports().bestsellerReport());
+    System.out.println(shop.reports().stockReport());
 
     System.out.println();
     System.out.println(
         "lifetime value of "
-            + ann.getName()
+            + ann.name()
             + ": "
-            + Utils.formatMoney(customerService.getLifetimeValue(ann.getId())));
-    System.out.println("log messages: " + Logger.getInstance().getMessageCount());
+            + shop.orders().lifetimeValue(ann.id()).formatted());
+    System.out.println("log messages: " + shop.logMessageCount());
+  }
+
+  private static void seedCatalog(Bookstore shop) {
+    addBook(
+        shop,
+        "978-0132350884",
+        "Clean Code",
+        "Robert C. Martin",
+        42.50,
+        700,
+        PriceRule.listPrice());
+    addBook(
+        shop,
+        "978-0321125215",
+        "Domain-Driven Design",
+        "Eric Evans",
+        54.99,
+        950,
+        PriceRule.listPrice());
+    addBook(
+        shop,
+        "978-0201633610",
+        "Design Patterns",
+        "Erich Gamma",
+        49.99,
+        800,
+        new PercentageDiscount(15.0));
+    addBook(
+        shop,
+        "978-0134757599",
+        "Refactoring",
+        "Martin Fowler",
+        47.95,
+        880,
+        new SeasonalDiscount(new PercentageDiscount(10.0), Season.SUMMER));
+    addBook(
+        shop,
+        "978-0596007126",
+        "Head First Design Patterns",
+        "Eric Freeman",
+        39.99,
+        1400,
+        PriceRule.listPrice());
+    addBook(
+        shop,
+        "978-0135957059",
+        "The Pragmatic Programmer",
+        "Andrew Hunt",
+        24.95,
+        450,
+        PriceRule.listPrice());
+  }
+
+  private static void addBook(
+      Bookstore shop,
+      String isbn,
+      String title,
+      String author,
+      double listPrice,
+      int weightGrams,
+      PriceRule priceRule) {
+    Book book =
+        new Book(
+            new Isbn(isbn), title, author, "TECH", Money.of(listPrice), weightGrams, priceRule);
+    shop.catalog().addBook(book, 20);
+  }
+
+  private static void advance(Bookstore shop, OrderId orderId, String statusCode) {
+    try {
+      shop.orders().advanceStatus(orderId, statusCode);
+    } catch (DomainException e) {
+      System.out.println(e.getMessage());
+    }
   }
 }

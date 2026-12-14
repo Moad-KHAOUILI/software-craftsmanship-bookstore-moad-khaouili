@@ -1,14 +1,11 @@
 package com.bookstore.sales.domain;
 
-public class CartItem {
+import com.bookstore.shared.domain.Isbn;
 
-  public String isbn;
-  public int quantity;
-  public double unitPrice;
-
-  public CartItem(String isbn, int quantity, double unitPrice) {
-    this.isbn = isbn;
-    this.quantity = quantity;
-    this.unitPrice = unitPrice;
-  }
-}
+/**
+ * A book in a cart.
+ *
+ * @param isbn the book
+ * @param quantity the number of copies
+ */
+public record CartItem(Isbn isbn, int quantity) {}

@@ -1,63 +1,29 @@
 package com.bookstore.sales.domain;
 
-import com.bookstore.catalog.domain.Book;
+import com.bookstore.shared.domain.Isbn;
+import com.bookstore.shared.domain.Money;
 
-public class OrderLine {
+/**
+ * One book on an order. Part of the Order aggregate: it can only be reached through its order. It
+ * records the title, price and weight at the moment of ordering, so a later price change in the
+ * catalog does not change an order that was already placed.
+ *
+ * @param isbn the book
+ * @param title the title, as printed on the summary
+ * @param quantity the number of copies
+ * @param unitPrice the price of one copy, excluding VAT, not rounded
+ * @param weightGramsPerCopy the weight of one copy
+ */
+public record OrderLine(
+    Isbn isbn, String title, int quantity, Money unitPrice, int weightGramsPerCopy) {
 
-  private String id;
-  private String orderId;
-  private Book book;
-  private int quantity;
-  private double unitPrice;
-  private double lineTotal;
-
-  public OrderLine() {}
-
-  public String getId() {
-    return id;
+  /** Returns the price of all copies on this line, not rounded. */
+  public Money lineTotal() {
+    return unitPrice.times(quantity);
   }
 
-  public void setId(String id) {
-    this.id = id;
-  }
-
-  public String getOrderId() {
-    return orderId;
-  }
-
-  public void setOrderId(String orderId) {
-    this.orderId = orderId;
-  }
-
-  public Book getBook() {
-    return book;
-  }
-
-  public void setBook(Book book) {
-    this.book = book;
-  }
-
-  public int getQuantity() {
-    return quantity;
-  }
-
-  public void setQuantity(int quantity) {
-    this.quantity = quantity;
-  }
-
-  public double getUnitPrice() {
-    return unitPrice;
-  }
-
-  public void setUnitPrice(double unitPrice) {
-    this.unitPrice = unitPrice;
-  }
-
-  public double getLineTotal() {
-    return lineTotal;
-  }
-
-  public void setLineTotal(double lineTotal) {
-    this.lineTotal = lineTotal;
+  /** Returns the weight of all copies on this line. */
+  public int weightGrams() {
+    return weightGramsPerCopy * quantity;
   }
 }

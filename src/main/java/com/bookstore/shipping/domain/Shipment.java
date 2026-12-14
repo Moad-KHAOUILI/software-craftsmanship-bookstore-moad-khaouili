@@ -1,115 +1,94 @@
 package com.bookstore.shipping.domain;
 
+import com.bookstore.shared.domain.Address;
+import com.bookstore.shared.domain.Money;
+import com.bookstore.shared.domain.OrderId;
+
+/**
+ * The parcel that delivers one order. Aggregate root of Shipping. It references its order by id and
+ * records the delivery address and the shipping cost the customer paid, as they were when the order
+ * was placed.
+ */
 public class Shipment {
 
-  private String id;
-  private String orderId;
-  private String street;
-  private String houseNumber;
-  private String zipCode;
-  private String city;
-  private String country;
-  private String carrier;
-  private String trackingCode;
-  private String status;
-  private double cost;
-  private int totalWeightGrams;
+  private final String id;
+  private final OrderId orderId;
+  private final Address destination;
+  private final Carrier carrier;
+  private final String trackingCode;
+  private final Money cost;
+  private final int weightGrams;
+  private ShipmentStatus status = ShipmentStatus.CREATED;
 
-  public Shipment() {}
+  /**
+   * Creates the shipment of an order; the carrier follows from the destination.
+   *
+   * @param id the id, such as SHIP-1; its number becomes part of the tracking code
+   * @param orderId the order
+   * @param destination where the parcel goes
+   * @param priority whether the customer paid for priority handling
+   * @param cost the shipping cost the customer paid
+   * @param weightGrams the weight of the parcel
+   */
+  public Shipment(
+      String id,
+      OrderId orderId,
+      Address destination,
+      boolean priority,
+      Money cost,
+      int weightGrams) {
+    this.id = id;
+    this.orderId = orderId;
+    this.destination = destination;
+    this.carrier = Carrier.forDestination(destination.country(), priority);
+    this.trackingCode = carrier.trackingPrefix() + sequenceNumber(id) + orderId;
+    this.cost = cost;
+    this.weightGrams = weightGrams;
+  }
 
-  public String getId() {
+  /** Records that the parcel was handed to the carrier. */
+  public void markShipped() {
+    status = ShipmentStatus.SHIPPED;
+  }
+
+  /** Records that the parcel reached the customer. */
+  public void markDelivered() {
+    status = ShipmentStatus.DELIVERED;
+  }
+
+  private static String sequenceNumber(String id) {
+    return id.substring(id.indexOf('-') + 1);
+  }
+
+  public String id() {
     return id;
   }
 
-  public void setId(String id) {
-    this.id = id;
-  }
-
-  public String getOrderId() {
+  public OrderId orderId() {
     return orderId;
   }
 
-  public void setOrderId(String orderId) {
-    this.orderId = orderId;
+  public Address destination() {
+    return destination;
   }
 
-  public String getStreet() {
-    return street;
-  }
-
-  public void setStreet(String street) {
-    this.street = street;
-  }
-
-  public String getHouseNumber() {
-    return houseNumber;
-  }
-
-  public void setHouseNumber(String houseNumber) {
-    this.houseNumber = houseNumber;
-  }
-
-  public String getZipCode() {
-    return zipCode;
-  }
-
-  public void setZipCode(String zipCode) {
-    this.zipCode = zipCode;
-  }
-
-  public String getCity() {
-    return city;
-  }
-
-  public void setCity(String city) {
-    this.city = city;
-  }
-
-  public String getCountry() {
-    return country;
-  }
-
-  public void setCountry(String country) {
-    this.country = country;
-  }
-
-  public String getCarrier() {
+  public Carrier carrier() {
     return carrier;
   }
 
-  public void setCarrier(String carrier) {
-    this.carrier = carrier;
-  }
-
-  public String getTrackingCode() {
+  public String trackingCode() {
     return trackingCode;
   }
 
-  public void setTrackingCode(String trackingCode) {
-    this.trackingCode = trackingCode;
-  }
-
-  public String getStatus() {
-    return status;
-  }
-
-  public void setStatus(String status) {
-    this.status = status;
-  }
-
-  public double getCost() {
+  public Money cost() {
     return cost;
   }
 
-  public void setCost(double cost) {
-    this.cost = cost;
+  public int weightGrams() {
+    return weightGrams;
   }
 
-  public int getTotalWeightGrams() {
-    return totalWeightGrams;
-  }
-
-  public void setTotalWeightGrams(int totalWeightGrams) {
-    this.totalWeightGrams = totalWeightGrams;
+  public ShipmentStatus status() {
+    return status;
   }
 }

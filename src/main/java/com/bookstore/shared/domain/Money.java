@@ -44,6 +44,11 @@ public final class Money implements Comparable<Money> {
     return new Money(amount * factor);
   }
 
+  /** Returns this amount divided by a number, such as 100 to turn a percentage into a fraction. */
+  public Money dividedBy(double divisor) {
+    return new Money(amount / divisor);
+  }
+
   /** Returns this amount rounded to whole cents, half a cent rounding up. */
   public Money rounded() {
     return new Money(Math.round(amount * 100.0) / 100.0);

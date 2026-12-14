@@ -1,84 +1,95 @@
 package com.bookstore.inventory.application;
 
-import com.bookstore.catalog.domain.Book;
-import com.bookstore.catalog.infrastructure.BookDao;
 import com.bookstore.inventory.domain.StockItem;
-import com.bookstore.inventory.infrastructure.StockDao;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
+import com.bookstore.inventory.domain.StockRepository;
+import com.bookstore.shared.application.EventBus;
+import com.bookstore.shared.application.Logger;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.Isbn;
 import java.util.List;
+import java.util.Optional;
 
+/** Use cases of the warehouse: registering, reserving, shipping and restocking copies. */
 public class InventoryService {
 
-  private StockDao stockDao = new StockDao();
-  private BookDao bookDao = new BookDao();
-  private Logger logger = Logger.getInstance();
+  private final StockRepository stock;
+  private final EventBus events;
+  private final Logger logger;
 
-  public void createStockItem(String isbn, int amount) {
-    stockDao.save(new StockItem(isbn, amount));
+  /**
+   * Creates the service.
+   *
+   * @param stock where the stock is kept
+   * @param events where the events of the stock items are published
+   * @param logger the operations log
+   */
+  public InventoryService(StockRepository stock, EventBus events, Logger logger) {
+    this.stock = stock;
+    this.events = events;
+    this.logger = logger;
   }
 
-  public void reserve(String isbn, int amount) {
-    StockItem item = stockDao.findByIsbn(isbn);
-    if (item == null) {
+  /** Registers the first delivery of a book. */
+  public void registerStock(Isbn isbn, int quantity) {
+    stock.save(new StockItem(isbn, quantity));
+  }
+
+  /**
+   * Holds copies for an order. A book without a stock record is logged as an error and skipped.
+   *
+   * @throws DomainException if fewer copies are available
+   */
+  public void reserve(Isbn isbn, int quantity) {
+    Optional<StockItem> item = stock.findByIsbn(isbn);
+    if (item.isEmpty()) {
       logger.error("no stock record for " + isbn);
       return;
     }
-    if (item.getAantal() - item.getReserved() < amount) {
-      throw new RuntimeException("not enough stock");
-    }
-    item.setReserved(item.getReserved() + amount);
-    stockDao.save(item);
+    item.get().reserve(quantity);
+    stock.save(item.get());
   }
 
-  public void release(String isbn, int amount) {
-    StockItem item = stockDao.findByIsbn(isbn);
-    item.setReserved(item.getReserved() - amount);
-    stockDao.save(item);
+  /** Gives back copies held for an order that was cancelled. */
+  public void release(Isbn isbn, int quantity) {
+    StockItem item = existing(isbn);
+    item.release(quantity);
+    stock.save(item);
   }
 
-  public void shipOut(String isbn, int amount) {
-    StockItem item = stockDao.findByIsbn(isbn);
-    item.setAantal(item.getAantal() - amount);
-    item.setReserved(item.getReserved() - amount);
-    stockDao.save(item);
+  /** Takes copies out of the warehouse for an order that was handed to the carrier. */
+  public void shipOut(Isbn isbn, int quantity) {
+    StockItem item = existing(isbn);
+    item.shipOut(quantity);
+    stock.save(item);
   }
 
-  public void restock(String isbn, int amount) {
-    StockItem item = stockDao.findByIsbn(isbn);
-    if (item == null) {
-      createStockItem(isbn, amount);
+  /**
+   * Adds copies delivered by a supplier; registers the book if the warehouse had no record of it.
+   */
+  public void restock(Isbn isbn, int quantity) {
+    Optional<StockItem> item = stock.findByIsbn(isbn);
+    if (item.isEmpty()) {
+      registerStock(isbn, quantity);
       return;
     }
-    item.setAantal(item.getAantal() + amount);
-    stockDao.save(item);
-    Book book = bookDao.findByIsbn(isbn);
-    book.setStock(book.getStock() + amount);
-    bookDao.save(book);
+    item.get().restock(quantity);
+    stock.save(item.get());
+    events.publishAll(item.get().pullEvents());
   }
 
-  public void printStockReport() {
-    System.out.println("STOCK REPORT");
-    System.out.println(
-        Utils.pad("ISBN", 18)
-            + Utils.pad("CATALOG", 10)
-            + Utils.pad("WAREHOUSE", 12)
-            + Utils.pad("RESERVED", 10)
-            + Utils.pad("AVAILABLE", 10));
-    List<StockItem> items = stockDao.findAll();
-    for (int i = 0; i < items.size(); i++) {
-      StockItem item = items.get(i);
-      Book book = bookDao.findByIsbn(item.getIsbn());
-      String catalogStock = "?";
-      if (book != null) {
-        catalogStock = String.valueOf(book.getStock());
-      }
-      System.out.println(
-          Utils.pad(item.getIsbn(), 18)
-              + Utils.pad(catalogStock, 10)
-              + Utils.pad(String.valueOf(item.getAantal()), 12)
-              + Utils.pad(String.valueOf(item.getReserved()), 10)
-              + Utils.pad(String.valueOf(item.getAantal() - item.getReserved()), 10));
-    }
+  /** Returns the copies of a book that can still be sold; zero if the warehouse has none. */
+  public int available(Isbn isbn) {
+    return stock.findByIsbn(isbn).map(StockItem::available).orElse(0);
+  }
+
+  /** Returns the stock of every book, in the order the books were registered. */
+  public List<StockItem> stockLevels() {
+    return stock.findAll();
+  }
+
+  private StockItem existing(Isbn isbn) {
+    return stock
+        .findByIsbn(isbn)
+        .orElseThrow(() -> new DomainException("no stock record for " + isbn));
   }
 }

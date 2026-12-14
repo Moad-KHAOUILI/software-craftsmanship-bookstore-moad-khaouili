@@ -1,294 +1,237 @@
 package com.bookstore.sales.application;
 
-import com.bookstore.billing.application.BillingService;
-import com.bookstore.billing.domain.Invoice;
+import com.bookstore.billing.application.PaymentService;
+import com.bookstore.catalog.application.CatalogService;
 import com.bookstore.catalog.domain.Book;
-import com.bookstore.catalog.infrastructure.BookDao;
 import com.bookstore.customers.application.CustomerService;
 import com.bookstore.customers.domain.Customer;
-import com.bookstore.customers.infrastructure.CustomerDao;
-import com.bookstore.external.LegacyPaymentGatewayClient;
 import com.bookstore.inventory.application.InventoryService;
-import com.bookstore.notification.infrastructure.EmailSender;
+import com.bookstore.sales.domain.Buyer;
 import com.bookstore.sales.domain.Cart;
 import com.bookstore.sales.domain.CartItem;
+import com.bookstore.sales.domain.CartRepository;
+import com.bookstore.sales.domain.DeliveryOptions;
 import com.bookstore.sales.domain.Order;
 import com.bookstore.sales.domain.OrderLine;
 import com.bookstore.sales.domain.OrderPricing;
-import com.bookstore.sales.domain.PriceBreakdown;
-import com.bookstore.sales.infrastructure.CartDao;
-import com.bookstore.sales.infrastructure.OrderDao;
-import com.bookstore.sales.infrastructure.OrderLineDao;
-import com.bookstore.shared.domain.Country;
-import com.bookstore.shared.domain.CustomerType;
+import com.bookstore.sales.domain.OrderRepository;
+import com.bookstore.sales.domain.OrderStatus;
+import com.bookstore.sales.domain.PaymentMethod;
+import com.bookstore.sales.domain.ShippingMethod;
+import com.bookstore.shared.application.EventBus;
+import com.bookstore.shared.application.Logger;
+import com.bookstore.shared.application.Text;
+import com.bookstore.shared.domain.CustomerId;
+import com.bookstore.shared.domain.DomainException;
 import com.bookstore.shared.domain.Money;
-import com.bookstore.shared.infrastructure.Config;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
-import com.bookstore.shipping.application.ShippingService;
-import java.util.Date;
-import java.util.Map;
+import com.bookstore.shared.domain.OrderId;
+import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * Use cases of an order: placing it, moving it through its statuses and cancelling it. Everything
+ * other contexts do in reaction (invoice, shipment, stock, mail, loyalty points) follows from the
+ * events the order raises; this service does not call them.
+ */
 public class OrderService {
 
-  private OrderDao orderDao = new OrderDao();
-  private OrderLineDao orderLineDao = new OrderLineDao();
-  private CustomerDao customerDao = new CustomerDao();
-  private BookDao bookDao = new BookDao();
-  private CartDao cartDao = new CartDao();
-  private BillingService billingService = new BillingService();
-  private ShippingService shippingService = new ShippingService();
-  private InventoryService inventoryService = new InventoryService();
-  private CustomerService customerService = new CustomerService();
-  private Logger logger = Logger.getInstance();
-  private OrderPricing pricing = new OrderPricing();
+  private final OrderRepository orders;
+  private final CartRepository carts;
+  private final CustomerService customers;
+  private final CatalogService catalog;
+  private final InventoryService inventory;
+  private final PaymentService payments;
+  private final OrderPricing pricing;
+  private final EventBus events;
+  private final Logger logger;
 
+  /**
+   * Creates the service.
+   *
+   * @param orders where the orders are kept
+   * @param carts the carts orders are placed from
+   * @param customers to look up the customer placing an order
+   * @param catalog to look up the books ordered
+   * @param inventory to check that enough copies are available
+   * @param payments to charge a card or PayPal account at checkout
+   * @param pricing the pricing rules
+   * @param events where the events of the orders are published
+   * @param logger the operations log
+   */
+  public OrderService(
+      OrderRepository orders,
+      CartRepository carts,
+      CustomerService customers,
+      CatalogService catalog,
+      InventoryService inventory,
+      PaymentService payments,
+      OrderPricing pricing,
+      EventBus events,
+      Logger logger) {
+    this.orders = orders;
+    this.carts = carts;
+    this.customers = customers;
+    this.catalog = catalog;
+    this.inventory = inventory;
+    this.payments = payments;
+    this.pricing = pricing;
+    this.events = events;
+    this.logger = logger;
+  }
+
+  /**
+   * Places an order for everything in the customer's cart, charges it when the customer pays by
+   * card or PayPal, publishes OrderPlaced and empties the cart.
+   *
+   * @return the placed order
+   * @throws DomainException if the customer is unknown, the cart is empty, a method is not
+   *     supported, a book is unknown or out of stock, or the payment is refused
+   */
   public Order placeOrder(
-      String userId,
+      CustomerId customerId,
       String paymentMethod,
       String shippingMethod,
       String cardNumber,
       boolean giftWrap,
       boolean priority,
       String couponCode) {
-
-    Customer client = customerDao.findById(userId);
-    if (client == null) {
-      throw new RuntimeException("unknown user " + userId);
+    Customer customer =
+        customers
+            .findCustomer(customerId)
+            .orElseThrow(() -> new DomainException("unknown user " + customerId));
+    Cart cart = carts.findByOwner(customerId).orElse(new Cart(null, customerId));
+    List<OrderLine> lines = linesFor(cart);
+    if (lines.isEmpty()) {
+      throw new DomainException("cart is empty");
     }
-    if (!Utils.isValidEmail(client.getEmail())) {
-      throw new RuntimeException("invalid email");
+    DeliveryOptions delivery =
+        new DeliveryOptions(ShippingMethod.fromCode(shippingMethod), priority, giftWrap);
+    PaymentMethod payment = PaymentMethod.fromCode(paymentMethod);
+
+    Order order =
+        Order.place(
+            orders.nextId(), buyer(customer), lines, delivery, payment, couponCode, pricing);
+    String transactionId = null;
+    if (payment.isPaidAtCheckout()) {
+      transactionId = payments.chargeAtCheckout(customer.email(), cardNumber, order.total());
     }
-    Cart cart = cartDao.findByUserId(userId);
-    if (cart == null || cart.items.size() == 0) {
-      throw new RuntimeException("cart is empty");
-    }
-    if (cart.items.size() > Config.MAX_LINES_PER_ORDER) {
-      throw new RuntimeException("too many lines");
-    }
-    if (!shippingMethod.equals("STANDARD")
-        && !shippingMethod.equals("EXPRESS")
-        && !shippingMethod.equals("PICKUP")) {
-      throw new RuntimeException("unsupported shipping method " + shippingMethod);
-    }
+    order.confirm(transactionId);
+    orders.save(order);
+    events.publishAll(order.pullEvents());
 
-    Order order = new Order();
-    order.setId(orderDao.nextId());
-    order.setCustomer(client);
-    order.setStatus("NEW");
-    order.setCreatedAt(new Date());
-    order.setPaymentMethod(paymentMethod);
-    order.setShippingMethod(shippingMethod);
-    order.setGiftWrap(giftWrap);
-    order.setPriority(priority);
-    order.setCouponCode(couponCode);
-
-    double subTotal = 0.0;
-    int weight = 0;
-    for (int i = 0; i < cart.items.size(); i++) {
-      CartItem item = cart.items.get(i);
-      Book book = bookDao.findByIsbn(item.isbn);
-      if (book == null) {
-        throw new RuntimeException("unknown article " + item.isbn);
-      }
-      if (book.getStock() < item.quantity) {
-        throw new RuntimeException("not enough stock for " + book.getTitel());
-      }
-      OrderLine line = new OrderLine();
-      line.setId(orderLineDao.nextId());
-      line.setOrderId(order.getId());
-      line.setBook(book);
-      line.setQuantity(item.quantity);
-      line.setUnitPrice(book.getPrice());
-      line.setLineTotal(book.getPrice() * item.quantity);
-      order.getLines().add(line);
-      subTotal = subTotal + line.getLineTotal();
-      weight = weight + (book.getWeightGrams() * item.quantity);
-    }
-
-    PriceBreakdown price =
-        pricing.price(
-            Money.of(subTotal),
-            weight,
-            CustomerType.fromCode(client.getType()),
-            client.getLoyaltyPoints(),
-            new Country(client.getCountry()),
-            shippingMethod,
-            priority,
-            giftWrap,
-            couponCode);
-    order.setSubTotal(price.subTotal().rounded().toDouble());
-    order.setDiscountAmount(price.discount().rounded().toDouble());
-    order.setVatAmount(price.vat().rounded().toDouble());
-    order.setShippingCost(price.shippingCost().rounded().toDouble());
-    order.setTotal(price.total().rounded().toDouble());
-
-    if (paymentMethod.equals("CARD") || paymentMethod.equals("PAYPAL")) {
-      LegacyPaymentGatewayClient gateway = new LegacyPaymentGatewayClient();
-      Map<String, String> response =
-          gateway.doPayment(client.getEmail(), cardNumber, (int) (order.getTotal() * 100), "EUR");
-      if (response.get("txn_stat").equals("OK")) {
-        order.setStatus("P");
-        order.setPaidAt(new Date());
-        order.setPaymentTransactionId(response.get("txn_id"));
-        System.out.println(
-            "payment accepted, transaction "
-                + response.get("txn_id")
-                + " for "
-                + (Integer.parseInt(response.get("amt_cents")) / 100.0)
-                + " EUR");
-      } else {
-        logger.error("payment refused: " + response.get("err_cd"));
-        throw new RuntimeException("payment refused: " + response.get("err_cd"));
-      }
-    } else if (paymentMethod.equals("TRANSFER")) {
-      order.setStatus("NEW");
-    } else {
-      throw new RuntimeException("unsupported payment method " + paymentMethod);
-    }
-
-    // save the order
-    orderDao.save(order);
-    client.getOrders().add(order);
-    customerDao.save(client);
-
-    for (int i = 0; i < order.getLines().size(); i++) {
-      OrderLine line = order.getLines().get(i);
-      Book book = line.getBook();
-      book.setStock(book.getStock() - line.getQuantity());
-      bookDao.save(book);
-      inventoryService.reserve(book.getIsbn(), line.getQuantity());
-    }
-
-    Invoice invoice = billingService.createInvoice(order);
-
-    if (!shippingMethod.equals("PICKUP")) {
-      shippingService.createShipment(order);
-      orderDao.save(order);
-    }
-
-    EmailSender mailer = new EmailSender();
-    String body =
-        "Dear "
-            + client.getName()
-            + ",\n\nThank you for your order "
-            + order.getId()
-            + ".\n"
-            + "Total: "
-            + Utils.formatMoney(order.getTotal())
-            + "\n"
-            + "Invoice: "
-            + invoice.getId()
-            + "\n";
-    if (order.getTrackingCode() != null) {
-      body = body + "Tracking code: " + order.getTrackingCode() + "\n";
-    }
-    body = body + "\n" + Config.SHOP_NAME;
-    mailer.sendEmail(client.getEmail(), "Order " + order.getId() + " confirmed", body);
-
-    if (Config.FEATURE_LOYALTY_POINTS) {
-      customerService.addLoyaltyPoints(client, order.getTotal());
-    }
-
-    cart.items.clear();
-    cartDao.save(cart);
-
+    cart.clear();
+    carts.save(cart);
     logger.log(
-        "order "
-            + order.getId()
-            + " placed by "
-            + client.getId()
-            + " for "
-            + Utils.formatMoney(order.getTotal()));
+        "order " + order.id() + " placed by " + customerId + " for " + order.total().formatted());
     return order;
   }
 
-  /** Moves the order to the next status. Statuses are NEW, P, S1, DONE and CANC. */
-  public void advanceStatus(String orderId, String newStatus) {
-    Order order = orderDao.findById(orderId);
-    if (order == null) {
-      throw new RuntimeException("unknown order " + orderId);
-    }
-    if (order.getStatus().equals("NEW") && newStatus.equals("P")) {
-      order.setStatus("P");
-      order.setPaidAt(new Date());
-    } else if (order.getStatus().equals("P") && newStatus.equals("S1")) {
-      order.setStatus("S1");
-      shippingService.markAsShipped(orderId);
-      for (int i = 0; i < order.getLines().size(); i++) {
-        inventoryService.shipOut(
-            order.getLines().get(i).getBook().getIsbn(), order.getLines().get(i).getQuantity());
-      }
-    } else if (order.getStatus().equals("S1") && newStatus.equals("DONE")) {
-      order.setStatus("DONE");
-      shippingService.markAsDelivered(orderId);
-    } else if (order.getStatus().equals("CANC")) {
-      System.out.println("order " + orderId + " is cancelled, cannot change status");
-    } else {
-      System.out.println("cannot go from " + order.getStatus() + " to " + newStatus);
-      return;
-    }
-    orderDao.save(order);
-    logger.log("order " + orderId + " is now " + order.getStatus());
+  /**
+   * Moves an order to the next status, such as from paid (P) to shipped (S1).
+   *
+   * @param orderId the order
+   * @param statusCode the short code of the new status
+   * @throws DomainException if the order is unknown or cannot move to that status
+   */
+  public void advanceStatus(OrderId orderId, String statusCode) {
+    Order order = order(orderId);
+    order.advanceTo(OrderStatus.fromCode(statusCode));
+    orders.save(order);
+    events.publishAll(order.pullEvents());
+    logger.log("order " + orderId + " is now " + order.status().code());
   }
 
-  public void cancelOrder(String orderId) {
-    Order order = orderDao.findById(orderId);
-    if (order.getStatus().equals("S1") || order.getStatus().equals("DONE")) {
-      throw new RuntimeException("order already shipped");
-    }
-    order.setStatus("CANC");
-    Invoice invoice = billingService.getInvoiceForOrder(orderId);
-    if (invoice != null && invoice.getStatus().equals("PAID")) {
-      billingService.refund(invoice.getId(), order.getPaymentTransactionId());
-    }
-    for (int i = 0; i < order.getLines().size(); i++) {
-      OrderLine line = order.getLines().get(i);
-      Book book = line.getBook();
-      book.setStock(book.getStock() + line.getQuantity());
-      bookDao.save(book);
-      inventoryService.release(book.getIsbn(), line.getQuantity());
-    }
-    orderDao.save(order);
-    EmailSender mailer = new EmailSender();
-    mailer.sendEmail(
-        order.getCustomer().getEmail(),
-        "Order " + orderId + " cancelled",
-        "Your order has been cancelled.");
+  /**
+   * Cancels an order that was not shipped yet.
+   *
+   * @throws DomainException if the order is unknown, shipped or already cancelled
+   */
+  public void cancelOrder(OrderId orderId) {
+    Order order = order(orderId);
+    order.cancel();
+    orders.save(order);
+    events.publishAll(order.pullEvents());
     logger.log("order " + orderId + " cancelled");
   }
 
-  public String printOrderSummary(String orderId) {
-    Order order = orderDao.findById(orderId);
-    String text = "";
-    text = text + "ORDER " + order.getId() + " [" + order.getStatus() + "]\n";
-    text =
-        text
-            + "client       : "
-            + order.getCustomer().getName()
-            + " ("
-            + order.getCustomer().getCity()
-            + ", "
-            + order.getCustomer().getCountry()
-            + ")\n";
-    for (int i = 0; i < order.getLines().size(); i++) {
-      OrderLine line = order.getLines().get(i);
-      text =
-          text
-              + "  "
-              + Utils.pad(line.getQuantity() + "x " + line.getBook().getTitel(), 40)
-              + Utils.formatMoney(line.getLineTotal())
-              + "\n";
-    }
-    text = text + "subtotal     : " + Utils.formatMoney(order.getSubTotal()) + "\n";
-    text = text + "discount     : " + Utils.formatMoney(order.getDiscountAmount()) + "\n";
-    text = text + "vat          : " + Utils.formatMoney(order.getVatAmount()) + "\n";
-    text = text + "shipping     : " + Utils.formatMoney(order.getShippingCost()) + "\n";
-    text = text + "total        : " + Utils.formatMoney(order.getTotal());
-    return text;
+  /** Records that an order placed for payment by bank transfer was paid. */
+  public void recordPayment(OrderId orderId, String transactionId) {
+    orders
+        .findById(orderId)
+        .ifPresent(
+            order -> {
+              order.recordPayment(transactionId);
+              orders.save(order);
+            });
   }
 
-  public Order getOrder(String orderId) {
-    return orderDao.findById(orderId);
+  /**
+   * Returns an order.
+   *
+   * @throws DomainException if there is no such order
+   */
+  public Order order(OrderId orderId) {
+    return orders
+        .findById(orderId)
+        .orElseThrow(() -> new DomainException("unknown order " + orderId));
+  }
+
+  /** Returns every order, in the order they were placed. */
+  public List<Order> allOrders() {
+    return orders.findAll();
+  }
+
+  /** Returns what a customer has ordered in all, cancelled orders included, rounded to cents. */
+  public Money lifetimeValue(CustomerId customerId) {
+    Money total = Money.ZERO;
+    for (Order order : orders.findByCustomer(customerId)) {
+      total = total.plus(order.total());
+    }
+    return total.rounded();
+  }
+
+  /** Returns the summary of an order as printed for the customer. */
+  public String printOrderSummary(OrderId orderId) {
+    Order order = order(orderId);
+    StringBuilder text = new StringBuilder();
+    text.append("ORDER ").append(order.id()).append(" [").append(order.status().code());
+    text.append("]\n");
+    text.append("client       : ").append(order.customerName()).append(" (");
+    text.append(order.deliveryAddress().city()).append(", ");
+    text.append(order.deliveryAddress().country()).append(")\n");
+    for (OrderLine line : order.lines()) {
+      text.append("  ").append(Text.pad(line.quantity() + "x " + line.title(), 40));
+      text.append(line.lineTotal().formatted()).append("\n");
+    }
+    text.append("subtotal     : ").append(order.subTotal().formatted()).append("\n");
+    text.append("discount     : ").append(order.discount().formatted()).append("\n");
+    text.append("vat          : ").append(order.vat().formatted()).append("\n");
+    text.append("shipping     : ").append(order.shippingCost().formatted()).append("\n");
+    text.append("total        : ").append(order.total().formatted());
+    return text.toString();
+  }
+
+  private List<OrderLine> linesFor(Cart cart) {
+    List<OrderLine> lines = new ArrayList<>();
+    for (CartItem item : cart.items()) {
+      Book book = catalog.book(item.isbn());
+      if (inventory.available(item.isbn()) < item.quantity()) {
+        throw new DomainException("not enough stock for " + book.title());
+      }
+      lines.add(
+          new OrderLine(
+              book.isbn(), book.title(), item.quantity(), book.price(), book.weightGrams()));
+    }
+    return lines;
+  }
+
+  private static Buyer buyer(Customer customer) {
+    return new Buyer(
+        customer.id(),
+        customer.name(),
+        customer.email(),
+        customer.address(),
+        customer.type(),
+        customer.loyaltyPoints());
   }
 }

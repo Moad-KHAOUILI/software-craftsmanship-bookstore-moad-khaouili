@@ -1,114 +1,76 @@
 package com.bookstore.customers.domain;
 
-import com.bookstore.sales.domain.Order;
-import java.util.ArrayList;
-import java.util.List;
+import com.bookstore.shared.domain.Address;
+import com.bookstore.shared.domain.CustomerId;
+import com.bookstore.shared.domain.CustomerType;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.EmailAddress;
+import com.bookstore.shared.domain.Money;
 
+/**
+ * Someone registered with the bookstore. Aggregate root of the Customers context. The customer no
+ * longer holds a list of orders: an order references its customer by id, and the orders of a
+ * customer are asked from Sales.
+ */
 public class Customer {
 
-  private String id;
-  private String name;
-  private String email;
-  private String street;
-  private String houseNumber;
-  private String zipCode;
-  private String city;
-  private String country;
-  private String type;
+  private static final double EUROS_PER_LOYALTY_POINT = 10;
+
+  private final CustomerId id;
+  private final String name;
+  private final EmailAddress email;
+  private final Address address;
+  private final CustomerType type;
   private int loyaltyPoints;
-  private List<Order> orders = new ArrayList<Order>();
 
-  public Customer() {}
-
-  public String getId() {
-    return id;
-  }
-
-  public void setId(String id) {
+  /**
+   * Creates a customer with no loyalty points.
+   *
+   * @param id the id
+   * @param name the full name
+   * @param email the e-mail address
+   * @param address the address orders are delivered to
+   * @param type the category the customer registered in
+   * @throws DomainException if the name is blank
+   */
+  public Customer(
+      CustomerId id, String name, EmailAddress email, Address address, CustomerType type) {
+    if (name == null || name.isBlank()) {
+      throw new DomainException("name is required");
+    }
     this.id = id;
-  }
-
-  public String getName() {
-    return name;
-  }
-
-  public void setName(String name) {
     this.name = name;
-  }
-
-  public String getEmail() {
-    return email;
-  }
-
-  public void setEmail(String email) {
     this.email = email;
-  }
-
-  public String getStreet() {
-    return street;
-  }
-
-  public void setStreet(String street) {
-    this.street = street;
-  }
-
-  public String getHouseNumber() {
-    return houseNumber;
-  }
-
-  public void setHouseNumber(String houseNumber) {
-    this.houseNumber = houseNumber;
-  }
-
-  public String getZipCode() {
-    return zipCode;
-  }
-
-  public void setZipCode(String zipCode) {
-    this.zipCode = zipCode;
-  }
-
-  public String getCity() {
-    return city;
-  }
-
-  public void setCity(String city) {
-    this.city = city;
-  }
-
-  public String getCountry() {
-    return country;
-  }
-
-  public void setCountry(String country) {
-    this.country = country;
-  }
-
-  public String getType() {
-    return type;
-  }
-
-  public void setType(String type) {
+    this.address = address;
     this.type = type;
   }
 
-  public int getLoyaltyPoints() {
+  /** Awards one loyalty point per full ten euros of an order. */
+  public void earnLoyaltyPointsFor(Money orderTotal) {
+    loyaltyPoints += (int) (orderTotal.toDouble() / EUROS_PER_LOYALTY_POINT);
+  }
+
+  public CustomerId id() {
+    return id;
+  }
+
+  public String name() {
+    return name;
+  }
+
+  public EmailAddress email() {
+    return email;
+  }
+
+  public Address address() {
+    return address;
+  }
+
+  public CustomerType type() {
+    return type;
+  }
+
+  public int loyaltyPoints() {
     return loyaltyPoints;
-  }
-
-  public void setLoyaltyPoints(int loyaltyPoints) {
-    this.loyaltyPoints = loyaltyPoints;
-  }
-
-  public List<Order> getOrders() {
-    return orders;
-  }
-
-  public void setOrders(List<Order> orders) {
-    this.orders = orders;
-  }
-
-  public String toString() {
-    return id + " " + name;
   }
 }

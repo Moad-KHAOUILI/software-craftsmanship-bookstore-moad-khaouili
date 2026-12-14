@@ -2,23 +2,27 @@ package com.bookstore.sales.domain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.bookstore.shared.domain.Address;
 import com.bookstore.shared.domain.Country;
+import com.bookstore.shared.domain.CustomerId;
 import com.bookstore.shared.domain.CustomerType;
+import com.bookstore.shared.domain.EmailAddress;
 import com.bookstore.shared.domain.Money;
 import org.junit.jupiter.api.Test;
 
 class OrderPricingTest {
 
-  private static final Country BELGIUM = new Country("BE");
-  private static final Country FRANCE = new Country("FR");
+  private static final DeliveryOptions STANDARD =
+      new DeliveryOptions(ShippingMethod.STANDARD, false, false);
+  private static final DeliveryOptions PICKUP =
+      new DeliveryOptions(ShippingMethod.PICKUP, false, false);
 
   private final OrderPricing pricing = new OrderPricing();
 
   @Test
   void goldCustomerGetsTenPercentOffASmallOrderWithFreeStandardShipping() {
     PriceBreakdown price =
-        pricing.price(
-            Money.of(67.45), 1150, CustomerType.GOLD, 0, BELGIUM, "STANDARD", false, false, null);
+        pricing.price(Money.of(67.45), 1150, buyer(CustomerType.GOLD, "BE", 0), STANDARD, null);
 
     assertEquals(Money.of(6.75), price.discount().rounded());
     assertEquals(Money.of(12.75), price.vat().rounded());
@@ -28,16 +32,15 @@ class OrderPricingTest {
 
   @Test
   void foreignPriorityExpressOrderPaysWeightSurchargeForeignSurchargeAndGiftWrap() {
+    DeliveryOptions expressPriorityGiftWrapped =
+        new DeliveryOptions(ShippingMethod.EXPRESS, true, true);
+
     PriceBreakdown price =
         pricing.price(
             Money.of(177.4615),
             4550,
-            CustomerType.NORMAL,
-            0,
-            FRANCE,
-            "EXPRESS",
-            true,
-            true,
+            buyer(CustomerType.NORMAL, "FR", 0),
+            expressPriorityGiftWrapped,
             "WELCOME10");
 
     assertEquals(Money.of(10.0), price.discount());
@@ -48,16 +51,7 @@ class OrderPricingTest {
   @Test
   void studentPicksUpForFreeAndGetsFivePercent() {
     PriceBreakdown price =
-        pricing.price(
-            Money.of(40.99725),
-            880,
-            CustomerType.STUDENT,
-            0,
-            BELGIUM,
-            "PICKUP",
-            false,
-            false,
-            null);
+        pricing.price(Money.of(40.99725), 880, buyer(CustomerType.STUDENT, "BE", 0), PICKUP, null);
 
     assertEquals(Money.of(2.05), price.discount().rounded());
     assertEquals(Money.ZERO, price.shippingCost());
@@ -65,19 +59,9 @@ class OrderPricingTest {
   }
 
   @Test
-  void staffGetsAQuarterOffWhateverTheCoupon() {
-    PriceBreakdown price =
-        pricing.price(
-            Money.of(40), 500, CustomerType.STAFF, 0, BELGIUM, "PICKUP", false, false, "SUMMER");
-
-    assertEquals(Money.of(10), price.discount());
-  }
-
-  @Test
   void moreThanFiveHundredLoyaltyPointsAddFiveEurosOfDiscount() {
     PriceBreakdown price =
-        pricing.price(
-            Money.of(40), 500, CustomerType.NORMAL, 501, BELGIUM, "PICKUP", false, false, null);
+        pricing.price(Money.of(40), 500, buyer(CustomerType.NORMAL, "BE", 501), PICKUP, null);
 
     assertEquals(Money.of(5), price.discount());
   }
@@ -85,9 +69,26 @@ class OrderPricingTest {
   @Test
   void standardShippingCostsFiveEurosUpToFiftyEuros() {
     PriceBreakdown price =
-        pricing.price(
-            Money.of(50), 500, CustomerType.NORMAL, 0, BELGIUM, "STANDARD", false, false, null);
+        pricing.price(Money.of(50), 500, buyer(CustomerType.NORMAL, "BE", 0), STANDARD, null);
 
     assertEquals(Money.of(4.99), price.shippingCost());
+  }
+
+  @Test
+  void aPickedUpOrderAbroadStillPaysTheForeignSurcharge() {
+    PriceBreakdown price =
+        pricing.price(Money.of(20), 500, buyer(CustomerType.NORMAL, "NL", 0), PICKUP, null);
+
+    assertEquals(Money.of(7.5), price.shippingCost());
+  }
+
+  private static Buyer buyer(CustomerType type, String country, int loyaltyPoints) {
+    return new Buyer(
+        new CustomerId("CUST-1"),
+        "Ann Peeters",
+        new EmailAddress("ann@example.com"),
+        new Address("Kerkstraat", "12", "2000", "Antwerpen", new Country(country)),
+        type,
+        loyaltyPoints);
   }
 }

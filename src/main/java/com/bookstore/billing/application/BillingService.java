@@ -1,109 +1,131 @@
 package com.bookstore.billing.application;
 
 import com.bookstore.billing.domain.Invoice;
-import com.bookstore.billing.infrastructure.InvoiceDao;
-import com.bookstore.external.LegacyPaymentGatewayClient;
-import com.bookstore.sales.domain.Order;
-import com.bookstore.sales.infrastructure.OrderDao;
-import com.bookstore.shared.domain.Country;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
-import java.util.Date;
-import java.util.Map;
+import com.bookstore.billing.domain.InvoiceAmounts;
+import com.bookstore.billing.domain.InvoiceRepository;
+import com.bookstore.billing.domain.PaymentProvider;
+import com.bookstore.billing.domain.PaymentResult;
+import com.bookstore.sales.domain.OrderCancelled;
+import com.bookstore.sales.domain.OrderPlaced;
+import com.bookstore.shared.application.EventBus;
+import com.bookstore.shared.application.Logger;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.OrderId;
+import java.util.Optional;
 
+/** Use cases of Billing: issuing, paying and refunding invoices. */
 public class BillingService {
 
-  private InvoiceDao invoiceDao = new InvoiceDao();
-  private OrderDao orderDao = new OrderDao();
-  private Logger logger = Logger.getInstance();
+  private final InvoiceRepository invoices;
+  private final PaymentProvider payments;
+  private final EventBus events;
+  private final Logger logger;
 
-  public Invoice createInvoice(Order order) {
-    double amountExclVat = 0.0;
-    for (int i = 0; i < order.getLines().size(); i++) {
-      amountExclVat = amountExclVat + order.getLines().get(i).getLineTotal();
-    }
-    amountExclVat = amountExclVat - order.getDiscountAmount();
-
-    double vat = new Country(order.getCustomer().getCountry()).vatRate();
-
-    Invoice invoice = new Invoice();
-    invoice.setId(invoiceDao.nextId());
-    invoice.setOrderId(order.getId());
-    invoice.setClientEmail(order.getCustomer().getEmail());
-    invoice.setClientName(order.getCustomer().getName());
-    invoice.setAmountExclVat(Utils.round2(amountExclVat));
-    invoice.setVatAmount(Utils.round2(amountExclVat * vat));
-    double inclVat = amountExclVat + (amountExclVat * vat) + order.getShippingCost();
-    if (order.isGiftWrap()) {
-      inclVat = inclVat + 3.5;
-    }
-    invoice.setAmountInclVat(Utils.round2(inclVat));
-    if (order.getStatus().equals("P")) {
-      invoice.setStatus("PAID");
-    } else {
-      invoice.setStatus("OPEN");
-    }
-    invoice.setIssuedAt(new Date());
-    invoiceDao.save(invoice);
-    logger.log("invoice " + invoice.getId() + " created for order " + order.getId());
-    return invoice;
+  /**
+   * Creates the service.
+   *
+   * @param invoices where the invoices are kept
+   * @param payments the payment provider
+   * @param events where InvoicePaid is published
+   * @param logger the operations log
+   */
+  public BillingService(
+      InvoiceRepository invoices, PaymentProvider payments, EventBus events, Logger logger) {
+    this.invoices = invoices;
+    this.payments = payments;
+    this.events = events;
+    this.logger = logger;
   }
 
+  /** Reacts to OrderPlaced: issues the invoice, already paid if the order was paid at checkout. */
+  public void issueInvoiceFor(OrderPlaced order) {
+    Invoice invoice =
+        Invoice.issue(
+            invoices.nextId(),
+            order.orderId(),
+            order.customerName(),
+            order.customerEmail(),
+            new InvoiceAmounts(order.amountExclVat(), order.vat(), order.total()),
+            order.paid() ? order.paymentTransactionId() : null);
+    invoices.save(invoice);
+    logger.log("invoice " + invoice.id() + " created for order " + order.orderId());
+  }
+
+  /**
+   * Pays an open invoice by card and publishes InvoicePaid.
+   *
+   * @return true if the invoice is now paid; false if it was already paid or the card was refused
+   * @throws DomainException if there is no such invoice
+   */
   public boolean payInvoice(String invoiceId, String cardNumber) {
-    Invoice invoice = invoiceDao.findById(invoiceId);
-    if (invoice == null) {
-      throw new RuntimeException("unknown invoice " + invoiceId);
-    }
-    if (invoice.getStatus().equals("PAID")) {
+    Invoice invoice =
+        invoices
+            .findById(invoiceId)
+            .orElseThrow(() -> new DomainException("unknown invoice " + invoiceId));
+    if (invoice.isPaid()) {
       logger.error("invoice " + invoiceId + " is already paid");
       return false;
     }
-    LegacyPaymentGatewayClient gateway = new LegacyPaymentGatewayClient();
-    Map<String, String> response =
-        gateway.doPayment(
-            invoice.getClientEmail(), cardNumber, (int) (invoice.getAmountInclVat() * 100), "EUR");
-    if (response.get("txn_stat").equals("OK")) {
-      invoice.setStatus("PAID");
-      invoiceDao.save(invoice);
-      Order order = orderDao.findById(invoice.getOrderId());
-      if (order != null && order.getStatus().equals("NEW")) {
-        order.setStatus("P");
-        order.setPaidAt(new Date());
-        order.setPaymentTransactionId(response.get("txn_id"));
-        orderDao.save(order);
-      }
-      logger.log("invoice " + invoiceId + " paid, txn " + response.get("txn_id"));
-      return true;
+    PaymentResult result = payments.charge(invoice.customerEmail(), cardNumber, invoice.total());
+    if (!result.accepted()) {
+      logger.error("payment of invoice " + invoiceId + " failed: " + result.errorCode());
+      return false;
     }
-    logger.error("payment of invoice " + invoiceId + " failed: " + response.get("err_cd"));
-    return false;
+    invoice.pay(result.transactionId());
+    invoices.save(invoice);
+    events.publishAll(invoice.pullEvents());
+    logger.log("invoice " + invoiceId + " paid, txn " + result.transactionId());
+    return true;
   }
 
-  public void refund(String invoiceId, String transactionId) {
-    Invoice invoice = invoiceDao.findById(invoiceId);
-    LegacyPaymentGatewayClient gateway = new LegacyPaymentGatewayClient();
-    Map<String, String> response =
-        gateway.doRefund(transactionId, (int) (invoice.getAmountInclVat() * 100));
-    if (response.get("txn_stat").equals("OK")) {
-      invoice.setStatus("REFUNDED");
-      invoiceDao.save(invoice);
-      logger.log("invoice " + invoiceId + " refunded");
+  /** Reacts to OrderCancelled: refunds the invoice of the order if it was paid. */
+  public void refundInvoiceFor(OrderCancelled order) {
+    Optional<Invoice> paidInvoice = invoices.findByOrderId(order.orderId()).filter(Invoice::isPaid);
+    if (paidInvoice.isEmpty()) {
+      return;
+    }
+    Invoice invoice = paidInvoice.get();
+    if (payments.refund(invoice.transactionId(), invoice.total()).accepted()) {
+      invoice.refund();
+      invoices.save(invoice);
+      logger.log("invoice " + invoice.id() + " refunded");
     }
   }
 
-  public String printInvoice(String orderId) {
-    Invoice invoice = invoiceDao.findByOrderId(orderId);
-    String text = "";
-    text = text + "INVOICE " + invoice.getId() + " (" + invoice.getStatus() + ")\n";
-    text = text + "order    : " + invoice.getOrderId() + "\n";
-    text = text + "client   : " + invoice.getClientName() + " <" + invoice.getClientEmail() + ">\n";
-    text = text + "excl vat : " + Utils.formatMoney(invoice.getAmountExclVat()) + "\n";
-    text = text + "vat      : " + Utils.formatMoney(invoice.getVatAmount()) + "\n";
-    text = text + "total    : " + Utils.formatMoney(invoice.getAmountInclVat());
-    return text;
+  /** Finds the invoice of an order. */
+  public Optional<Invoice> invoiceForOrder(OrderId orderId) {
+    return invoices.findByOrderId(orderId);
   }
 
-  public Invoice getInvoiceForOrder(String orderId) {
-    return invoiceDao.findByOrderId(orderId);
+  /**
+   * Returns the invoice of an order as printed for the customer.
+   *
+   * @throws DomainException if the order has no invoice
+   */
+  public String printInvoice(OrderId orderId) {
+    Invoice invoice =
+        invoiceForOrder(orderId)
+            .orElseThrow(() -> new DomainException("no invoice for order " + orderId));
+    return "INVOICE "
+        + invoice.id()
+        + " ("
+        + invoice.status()
+        + ")\n"
+        + "order    : "
+        + invoice.orderId()
+        + "\n"
+        + "client   : "
+        + invoice.customerName()
+        + " <"
+        + invoice.customerEmail()
+        + ">\n"
+        + "excl vat : "
+        + invoice.amountExclVat().formatted()
+        + "\n"
+        + "vat      : "
+        + invoice.vat().formatted()
+        + "\n"
+        + "total    : "
+        + invoice.total().formatted();
   }
 }

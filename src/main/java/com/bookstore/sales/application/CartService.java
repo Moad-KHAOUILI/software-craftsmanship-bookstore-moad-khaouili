@@ -1,91 +1,127 @@
 package com.bookstore.sales.application;
 
+import com.bookstore.catalog.application.CatalogService;
 import com.bookstore.catalog.domain.Book;
-import com.bookstore.catalog.infrastructure.BookDao;
+import com.bookstore.customers.application.CustomerService;
 import com.bookstore.customers.domain.Customer;
-import com.bookstore.customers.infrastructure.CustomerDao;
+import com.bookstore.inventory.application.InventoryService;
 import com.bookstore.sales.domain.Cart;
 import com.bookstore.sales.domain.CartItem;
-import com.bookstore.sales.infrastructure.CartDao;
-import com.bookstore.shared.domain.Country;
-import com.bookstore.shared.infrastructure.Logger;
-import com.bookstore.shared.infrastructure.Utils;
+import com.bookstore.sales.domain.CartRepository;
+import com.bookstore.shared.application.Logger;
+import com.bookstore.shared.domain.CustomerId;
+import com.bookstore.shared.domain.DomainException;
+import com.bookstore.shared.domain.Isbn;
+import com.bookstore.shared.domain.Money;
 
+/**
+ * Use cases of the cart. Asks Customers, Catalog and Inventory for what it needs to know; changes
+ * only the cart.
+ */
 public class CartService {
 
-  private CartDao cartDao = new CartDao();
-  private BookDao bookDao = new BookDao();
-  private CustomerDao customerDao = new CustomerDao();
-  private Logger logger = Logger.getInstance();
+  private final CartRepository carts;
+  private final CustomerService customers;
+  private final CatalogService catalog;
+  private final InventoryService inventory;
+  private final Logger logger;
 
-  public Cart getOrCreateCart(String userId) {
-    Cart cart = cartDao.findByUserId(userId);
-    if (cart == null) {
-      cart = new Cart(cartDao.nextId(), userId);
-      cartDao.save(cart);
-    }
-    return cart;
+  /**
+   * Creates the service.
+   *
+   * @param carts where the carts are kept
+   * @param customers to check that the customer exists and to find their country
+   * @param catalog to look up books and their prices
+   * @param inventory to check that enough copies are available
+   * @param logger the operations log
+   */
+  public CartService(
+      CartRepository carts,
+      CustomerService customers,
+      CatalogService catalog,
+      InventoryService inventory,
+      Logger logger) {
+    this.carts = carts;
+    this.customers = customers;
+    this.catalog = catalog;
+    this.inventory = inventory;
+    this.logger = logger;
   }
 
-  public void addToCart(String userId, String isbn, int quantity) {
-    Customer customer = customerDao.findById(userId);
-    if (customer == null) {
-      throw new RuntimeException("unknown user " + userId);
-    }
-    if (!Utils.isValidIsbn(isbn)) {
-      throw new RuntimeException("invalid isbn: " + isbn);
-    }
+  /**
+   * Adds copies of a book to a customer's cart.
+   *
+   * @param customerId the customer
+   * @param isbn the ISBN of the book, as typed
+   * @param quantity the number of copies
+   * @throws DomainException if the customer or book is unknown, the ISBN or quantity is invalid, or
+   *     fewer copies are available
+   */
+  public void addToCart(CustomerId customerId, String isbn, int quantity) {
+    customer(customerId);
+    Isbn bookIsbn = new Isbn(isbn);
     if (quantity <= 0) {
-      throw new RuntimeException("quantity must be positive");
+      throw new DomainException("quantity must be positive");
     }
-    Book book = bookDao.findByIsbn(isbn);
-    if (book == null) {
-      throw new RuntimeException("unknown article " + isbn);
+    Book book = catalog.book(bookIsbn);
+    if (inventory.available(bookIsbn) < quantity) {
+      throw new DomainException("not enough stock for " + book.title());
     }
-    if (book.getStock() < quantity) {
-      throw new RuntimeException("not enough stock for " + book.getTitel());
+    Cart cart = cartOf(customerId);
+    boolean newInCart = cart.add(bookIsbn, quantity);
+    carts.save(cart);
+    if (newInCart) {
+      logger.log("added " + quantity + "x " + isbn + " to cart " + cart.id());
+    } else {
+      logger.log("increased quantity of " + isbn + " in cart " + cart.id());
     }
-    Cart cart = getOrCreateCart(userId);
-    for (int i = 0; i < cart.items.size(); i++) {
-      if (cart.items.get(i).isbn.equals(isbn)) {
-        cart.items.get(i).quantity = cart.items.get(i).quantity + quantity;
-        cartDao.save(cart);
-        logger.log("increased quantity of " + isbn + " in cart " + cart.id);
-        return;
-      }
-    }
-    cart.items.add(new CartItem(isbn, quantity, book.getPrice()));
-    cartDao.save(cart);
-    logger.log("added " + quantity + "x " + isbn + " to cart " + cart.id);
   }
 
-  public double getCartTotal(String userId) {
-    Cart cart = getOrCreateCart(userId);
-    Customer customer = customerDao.findById(userId);
-    double total = 0.0;
-    for (int i = 0; i < cart.items.size(); i++) {
-      CartItem item = cart.items.get(i);
-      Book book = bookDao.findByIsbn(item.isbn);
-      total = total + (book.getPrice() * item.quantity);
+  /**
+   * Returns what the cart would cost today, including the VAT of the customer's country but before
+   * discount and shipping, rounded to cents.
+   */
+  public Money cartTotal(CustomerId customerId) {
+    Cart cart = cartOf(customerId);
+    Customer customer = customer(customerId);
+    Money total = Money.ZERO;
+    for (CartItem item : cart.items()) {
+      total = total.plus(catalog.book(item.isbn()).price().times(item.quantity()));
     }
-    double vat = new Country(customer.getCountry()).vatRate();
-    return Utils.round2(total + (total * vat));
+    double vatRate = customer.address().country().vatRate();
+    return total.plus(total.times(vatRate)).rounded();
   }
 
-  public int getItemCount(String userId) {
-    Cart cart = getOrCreateCart(userId);
-    int count = 0;
-    for (int i = 0; i < cart.items.size(); i++) {
-      count = count + cart.items.get(i).quantity;
-    }
-    return count;
+  /** Returns the number of copies in a customer's cart. */
+  public int itemCount(CustomerId customerId) {
+    return cartOf(customerId).itemCount();
   }
 
-  public void clearCart(String userId) {
-    Cart cart = cartDao.findByUserId(userId);
-    if (cart != null) {
-      cart.items.clear();
-      cartDao.save(cart);
-    }
+  /** Empties a customer's cart, if the customer has one. */
+  public void clearCart(CustomerId customerId) {
+    carts
+        .findByOwner(customerId)
+        .ifPresent(
+            cart -> {
+              cart.clear();
+              carts.save(cart);
+            });
+  }
+
+  private Cart cartOf(CustomerId customerId) {
+    return carts
+        .findByOwner(customerId)
+        .orElseGet(
+            () -> {
+              Cart cart = new Cart(carts.nextId(), customerId);
+              carts.save(cart);
+              return cart;
+            });
+  }
+
+  private Customer customer(CustomerId customerId) {
+    return customers
+        .findCustomer(customerId)
+        .orElseThrow(() -> new DomainException("unknown user " + customerId));
   }
 }
