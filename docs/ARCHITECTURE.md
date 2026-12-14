@@ -10,13 +10,14 @@ the code they describe and GitHub draws them.
 ## 1. System context (C4 level 1)
 
 ```mermaid
+%%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart TB
-  customer["<b>Customer</b><br/>[Person]<br/>Buys books, or waits<br/>for a sold-out book"]
-  staff["<b>Shop staff</b><br/>[Person]<br/>Adds books, restocks,<br/>reads the reports"]
-  bookstore["<b>Bookstore</b><br/>[Software system]<br/>Catalog, carts, orders, invoices,<br/>shipments, stock, waiting lists"]
-  payment["<b>Payment provider</b><br/>[External system]<br/>Charges cards and PayPal, refunds<br/>Legacy API v1.3"]
-  mail["<b>Mail server</b><br/>[External system]<br/>Delivers e-mails<br/>In this version: the console"]
-  carriers["<b>Carriers</b><br/>[External system]<br/>bpost, PostNL, DHL<br/>deliver the parcels"]
+  customer["Customer<br/>[Person]<br/>Buys books, or waits<br/>for a sold-out book"]
+  staff["Shop staff<br/>[Person]<br/>Adds books, restocks,<br/>reads the reports"]
+  bookstore["Bookstore<br/>[Software system]<br/>Catalog, carts, orders, invoices,<br/>shipments, stock, waiting lists"]
+  payment["Payment provider<br/>[External system]<br/>Charges cards and PayPal, refunds<br/>Legacy API v1.3"]
+  mail["Mail server<br/>[External system]<br/>Delivers e-mails<br/>In this version: the console"]
+  carriers["Carriers<br/>[External system]<br/>bpost, PostNL, DHL<br/>deliver the parcels"]
 
   customer -- "orders books,<br/>joins waiting lists" --> bookstore
   staff -- "manages catalog and stock,<br/>reads reports" --> bookstore
@@ -39,13 +40,14 @@ repositories are interfaces, so a database can replace them without changing the
 ([ADR 0007](adr/0007-in-memory-repositories.md)).
 
 ```mermaid
+%%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart TB
-  customer["<b>Customer</b><br/>[Person]"]
+  customer["Customer<br/>[Person]"]
   subgraph boundary["Bookstore [software system]"]
-    app["<b>Bookstore application</b><br/>[Container: Java 17]<br/>Bounded contexts wired by<br/>an in-process event bus"]
-    memory[("<b>In-memory repositories</b><br/>[Container: Java collections]<br/>One repository per aggregate")]
+    app["Bookstore application<br/>[Container: Java 17]<br/>Bounded contexts wired by<br/>an in-process event bus"]
+    memory[("In-memory repositories<br/>[Container: Java collections]<br/>One repository per aggregate")]
   end
-  payment["<b>Payment provider</b><br/>[External system]<br/>LegacyPaymentGatewayClient"]
+  payment["Payment provider<br/>[External system]<br/>LegacyPaymentGatewayClient"]
 
   customer -- "uses" --> app
   app -- "saves and loads aggregates" --> memory
@@ -66,23 +68,24 @@ interfaces), `application` (use cases and ports) and `infrastructure` (repositor
 `Bookstore`, the composition root, is the only class that knows them all.
 
 ```mermaid
+%%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart TB
   subgraph core["Core domain"]
-    sales["<b>sales</b><br/>Cart, Order,<br/>OrderPricing"]
+    sales["sales<br/>Cart, Order,<br/>OrderPricing"]
   end
   subgraph supporting["Supporting subdomains"]
-    catalog["<b>catalog</b><br/>Book, PriceRule"]
-    customers["<b>customers</b><br/>Customer"]
-    inventory["<b>inventory</b><br/>StockItem"]
-    shipping["<b>shipping</b><br/>Shipment, Carrier"]
-    waitlist["<b>waitlist</b><br/>WaitingList,<br/>Reservation"]
-    reporting["<b>reporting</b><br/>OrderReport"]
+    catalog["catalog<br/>Book, PriceRule"]
+    customers["customers<br/>Customer"]
+    inventory["inventory<br/>StockItem"]
+    shipping["shipping<br/>Shipment, Carrier"]
+    waitlist["waitlist<br/>WaitingList,<br/>Reservation"]
+    reporting["reporting<br/>OrderReport"]
   end
   subgraph generic["Generic subdomains"]
-    billing["<b>billing</b><br/>Invoice"]
-    notification["<b>notification</b><br/>e-mails"]
+    billing["billing<br/>Invoice"]
+    notification["notification<br/>e-mails"]
   end
-  payment[("<b>payment provider</b><br/>(external)")]
+  payment[("payment provider<br/>(external)")]
 
   sales -- "prices, buyer details, stock" --> catalog & customers & inventory
   sales -. "order events" .-> inventory & shipping & billing & notification & customers & waitlist
