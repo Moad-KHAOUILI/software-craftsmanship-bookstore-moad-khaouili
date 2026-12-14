@@ -50,7 +50,7 @@ public class ShippingService {
     shipment.setTrackingCode(
         carrier.substring(0, 2) + shipment.getId().replace("SHIP-", "") + order.getId());
     shipment.setStatus("CREATED");
-    shipment.setCost(calculateShippingCost(order));
+    shipment.setCost(order.getShippingCost());
     shipmentDao.save(shipment);
 
     order.setTrackingCode(shipment.getTrackingCode());
@@ -62,38 +62,6 @@ public class ShippingService {
             + " for order "
             + order.getId());
     return shipment;
-  }
-
-  /** Calculates the shipping cost. Shipping is free for standard delivery from 50 euro onwards. */
-  public double calculateShippingCost(Order order) {
-    double cost = 4.99;
-    if (order.getShippingMethod().equals("PICKUP")) {
-      cost = 0.0;
-    } else if (order.getShippingMethod().equals("EXPRESS")) {
-      cost = 12.50;
-    } else if (order.getShippingMethod().equals("STANDARD")) {
-      cost = 4.99;
-    }
-    int weight = 0;
-    for (int i = 0; i < order.getLines().size(); i++) {
-      weight =
-          weight
-              + (order.getLines().get(i).getBook().getWeightGrams()
-                  * order.getLines().get(i).getQuantity());
-    }
-    if (weight > 2000) {
-      cost = cost + 3.0;
-    }
-    if (order.isPriority()) {
-      cost = cost * 1.5;
-    }
-    if (!order.getCustomer().getCountry().equals("BE")) {
-      cost = cost + 7.5;
-    }
-    if (order.getSubTotal() > 50 && order.getShippingMethod().equals("STANDARD")) {
-      cost = 0.0;
-    }
-    return Utils.round2(cost);
   }
 
   public void markAsShipped(String orderId) {
