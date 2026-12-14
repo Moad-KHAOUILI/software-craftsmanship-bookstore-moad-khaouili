@@ -66,6 +66,11 @@ public class OrderService {
     if (cart.items.size() > Config.MAX_LINES_PER_ORDER) {
       throw new RuntimeException("too many lines");
     }
+    if (!shippingMethod.equals("STANDARD")
+        && !shippingMethod.equals("EXPRESS")
+        && !shippingMethod.equals("PICKUP")) {
+      throw new RuntimeException("unsupported shipping method " + shippingMethod);
+    }
 
     Order order = new Order();
     order.setId(orderDao.nextId());
